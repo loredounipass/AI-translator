@@ -24,8 +24,7 @@ export interface AIModel {
   maxOutputTokens?: number;
   maxOutputTokensCap?: number;
   // Esfuerzo de razonamiento para modelos que razonan (flat param reasoning_effort).
-  // Opt-in: solo se envia a la API si el modelo lo declara. Verificado en muse-glimmer:
-  // "low" recorta el thinking ~2.3x (340->150 tokens) manteniendo el razonamiento.
+  // Opt-in: solo se envia a la API si el modelo lo declara.
   reasoningEffort?: "low" | "medium" | "high";
   // Argumentos opcionales del chat template (p. ej. { enable_thinking: false } en
   // NVIDIA integrate para desactivar el razonamiento en modelos híbridos).
@@ -63,18 +62,17 @@ export const AI_MODELS: Record<string, AIModel> = {
     apiProvider: "nvidia",
     free: true,
     modelType: "chat",
-    reasoning: true,
+    reasoning: false,
     temperature: 0.7,
     topP: 0.9,
     maxInputTokens: 32000,
     maxOutputTokens: 42000,
-    // Verificado: low reduce el thinking ~2.2x (high=880 -> low=394 tokens) y se honra.
-    reasoningEffort: "low",
+    chatTemplateKwargs: { enable_thinking: false },
     stream: true,
   },
-  // Nemotron Bolt: instruct instantaneo (reasoning:false en el spec original), no hace
-  // thinking oculto. Se omiten el timeout (180 s) del spec: aqui es adaptativo
-  // (getAdaptiveTimeout) segun largo del texto. max_tokens 32768 -> maxOutputTokens.
+  // Nemotron Bolt: instruct instantaneo, se mantiene enable_thinking: false para
+  // asegurar respuestas directas sin thinking oculto. Se omite timeout del spec:
+  // aqui es adaptativo (getAdaptiveTimeout). max_tokens 32768 -> maxOutputTokens.
   "nvidia-nemotron-bolt": {
     id: "nvidia/nemotron-3.5-bolt-e4b",
     name: "Nemotron 3.5 Bolt E4B",
@@ -88,6 +86,7 @@ export const AI_MODELS: Record<string, AIModel> = {
     maxInputTokens: 32000,
     maxOutputTokens: 32768,
     maxOutputTokensCap: 32768,
+    chatTemplateKwargs: { enable_thinking: false },
     stream: true,
   },
   "nvidia-nemotron-omni": {
@@ -97,14 +96,12 @@ export const AI_MODELS: Record<string, AIModel> = {
     apiProvider: "nvidia",
     free: true,
     modelType: "chat",
-    reasoning: true,
+    reasoning: false,
     temperature: 0.6,
     topP: 0.9,
     maxInputTokens: 32000,
     maxOutputTokens: 42000,
-    // Omni es el de mayor latencia (40-98 s) por su thinking largo. "low" es aceptado
-    // (HTTP 200) y acota la cadena de razonamiento en textos largos (intent de latencia).
-    reasoningEffort: "low",
+    chatTemplateKwargs: { enable_thinking: false },
     stream: true,
   },
   "nvidia-nemotron-3-ultra": {
@@ -114,11 +111,12 @@ export const AI_MODELS: Record<string, AIModel> = {
     apiProvider: "nvidia",
     free: true,
     modelType: "chat",
-    reasoning: true,
+    reasoning: false,
     temperature: 0.5,
     topP: 0.9,
     maxInputTokens: 32000,
     maxOutputTokens: 42000,
+    chatTemplateKwargs: { enable_thinking: false },
     stream: true,
   },
 
@@ -138,28 +136,6 @@ export const AI_MODELS: Record<string, AIModel> = {
     maxOutputTokens: 4096,
     maxOutputTokensCap: 4096,
     stream: false,
-  },
-  // Servido a traves de NVIDIA integrate (namespace de id "meta/"). apiProvider es
-  // "nvidia" porque el proxy solo conoce nvidia/openai/anthropic/google. Se omiten
-  // top_k y timeout del spec original: la app no envia top_k y el timeout es
-  // adaptativo (getAdaptiveTimeout).
-  "meta-muse": {
-    id: "meta/muse-glimmer-30b",
-    name: "Muse Glimmer 30B",
-    provider: "Meta",
-    apiProvider: "nvidia",
-    free: true,
-    modelType: "chat",
-    reasoning: true,
-    temperature: 1.0,
-    topP: 0.95,
-    maxInputTokens: 32000,
-    maxOutputTokens: 49152,
-    maxOutputTokensCap: 49152,
-    // Reduce la longitud del thinking (verificado: low < medium < high en tokens de
-    // salida). El modelo sigue razonando, solo piensa menos -> respuesta mas rapida.
-    reasoningEffort: "low",
-    stream: true,
   },
   "google-gemini-3-5-flash": {
     id: "gemini-3.5-flash",

@@ -93,6 +93,9 @@ CRITICAL RULES:
       ],
       max_tokens: 512,
       temperature: 0,
+      ...(model === "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+        ? { chat_template_kwargs: { enable_thinking: false } }
+        : {}),
       stream: true
     });
     options = {

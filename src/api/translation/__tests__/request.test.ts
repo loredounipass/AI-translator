@@ -2,10 +2,16 @@ import { AI_MODELS, DEFAULT_MODEL } from "../../../utils/constants";
 import { isReasoningModel } from "../constants";
 import { buildTranslationRequestBody } from "../request";
 
-describe("Nemotron 3.5 Super VL configuration and request builder", () => {
-  it("removes DiffusionGemma and sets Nemotron 3.5 Super VL as default", () => {
-    expect((AI_MODELS as Record<string, unknown>)["nvidia-diffusiongemma"]).toBeUndefined();
-    expect(Object.values(AI_MODELS).some((m) => m.id.includes("diffusiongemma"))).toBe(false);
+describe("Model registry and disable-thinking configuration", () => {
+  it("removes DiffusionGemma and Muse Glimmer and sets Nemotron 3.5 Super VL as default", () => {
+    const registry = AI_MODELS as Record<string, unknown>;
+    expect(registry["nvidia-diffusiongemma"]).toBeUndefined();
+    expect(registry["meta-muse"]).toBeUndefined();
+    expect(
+      Object.values(AI_MODELS).some(
+        (m) => m.id.includes("diffusiongemma") || m.id.includes("glimmer")
+      )
+    ).toBe(false);
     expect(DEFAULT_MODEL).toBe("nvidia-nemotron-3-5-super-vl");
   });
 
@@ -27,27 +33,41 @@ describe("Nemotron 3.5 Super VL configuration and request builder", () => {
       chatTemplateKwargs: { enable_thinking: false },
       stream: true,
     });
-    expect(isReasoningModel(model.id)).toBe(false);
+  });
+
+  it("disables thinking on every registered model and sets enable_thinking=false on NVIDIA chat models", () => {
+    for (const [key, model] of Object.entries(AI_MODELS)) {
+      expect(model.reasoning).toBe(false);
+      expect(isReasoningModel(model.id)).toBe(false);
+      expect(model.reasoningEffort).toBeUndefined();
+
+      if (model.apiProvider === "nvidia" && model.modelType === "chat") {
+        expect(model.chatTemplateKwargs).toEqual({ enable_thinking: false });
+      } else {
+        expect(model.chatTemplateKwargs).toBeUndefined();
+      }
+      expect(key).not.toBe("meta-muse");
+    }
   });
 
   it("builds NVIDIA payload with chat_template_kwargs.enable_thinking=false and adapted sampling", () => {
-    const model = AI_MODELS["nvidia-nemotron-3-5-super-vl"];
+    const superVl = AI_MODELS["nvidia-nemotron-3-5-super-vl"];
     const { requestBody, isReasoning } = buildTranslationRequestBody(
       {
-        modelId: model.id,
+        modelId: superVl.id,
         messages: [
           { role: "system", content: "sys" },
           { role: "user", content: "Hello world" },
         ],
-        temperature: model.temperature,
-        topP: model.topP,
-        maxInputTokens: model.maxInputTokens,
-        maxOutputTokens: model.maxOutputTokens,
-        maxOutputTokensCap: model.maxOutputTokensCap,
-        reasoningEffort: model.reasoningEffort,
-        chatTemplateKwargs: model.chatTemplateKwargs,
+        temperature: superVl.temperature,
+        topP: superVl.topP,
+        maxInputTokens: superVl.maxInputTokens,
+        maxOutputTokens: superVl.maxOutputTokens,
+        maxOutputTokensCap: superVl.maxOutputTokensCap,
+        reasoningEffort: superVl.reasoningEffort,
+        chatTemplateKwargs: superVl.chatTemplateKwargs,
         apiKey: "nvapi-test",
-        provider: model.apiProvider,
+        provider: superVl.apiProvider,
         textLength: 11,
       },
       true
@@ -73,26 +93,46 @@ describe("Nemotron 3.5 Super VL configuration and request builder", () => {
     expect(requestBody.seed).toBeUndefined();
   });
 
-  it("preserves reasoning_effort for thinker models and anthropic system extraction", () => {
-    const muse = AI_MODELS["meta-muse"];
-    const { requestBody: museBody, isReasoning: museReasoning } = buildTranslationRequestBody(
+  it("keeps sampling and disables thinking for Nemotron Omni despite -reasoning in its id", () => {
+    const omni = AI_MODELS["nvidia-nemotron-omni"];
+    const { requestBody, isReasoning } = buildTranslationRequestBody(
       {
-        modelId: muse.id,
+        modelId: omni.id,
         messages: [{ role: "user", content: "Hola" }],
-        temperature: muse.temperature,
-        topP: muse.topP,
-        maxOutputTokens: muse.maxOutputTokens,
-        maxOutputTokensCap: muse.maxOutputTokensCap,
-        reasoningEffort: muse.reasoningEffort,
-        chatTemplateKwargs: muse.chatTemplateKwargs,
-        provider: muse.apiProvider,
+        temperature: omni.temperature,
+        topP: omni.topP,
+        maxOutputTokens: omni.maxOutputTokens,
+        maxOutputTokensCap: omni.maxOutputTokensCap,
+        reasoningEffort: omni.reasoningEffort,
+        chatTemplateKwargs: omni.chatTemplateKwargs,
+        provider: omni.apiProvider,
       },
       true
     );
 
-    expect(museReasoning).toBe(true);
-    expect(museBody.reasoning_effort).toBe("low");
-    expect(museBody.chat_template_kwargs).toBeUndefined();
+    expect(isReasoning).toBe(false);
+    expect(requestBody.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(requestBody.temperature).toBe(0.6);
+    expect(requestBody.top_p).toBe(0.9);
+    expect(requestBody.reasoning_effort).toBeUndefined();
+  });
+
+  it("preserves optional reasoning_effort fallback and anthropic system extraction", () => {
+    const { requestBody: thinkerBody, isReasoning: thinkerFlag } = buildTranslationRequestBody(
+      {
+        modelId: "custom-reasoning-model",
+        messages: [{ role: "user", content: "Hola" }],
+        temperature: 0.7,
+        maxOutputTokens: 4096,
+        reasoningEffort: "low",
+        provider: "nvidia",
+      },
+      true
+    );
+
+    expect(thinkerFlag).toBe(true);
+    expect(thinkerBody.reasoning_effort).toBe("low");
+    expect(thinkerBody.temperature).toBeUndefined();
 
     const { requestBody: claudeBody } = buildTranslationRequestBody(
       {

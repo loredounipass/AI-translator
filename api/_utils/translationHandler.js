@@ -59,8 +59,7 @@ module.exports = async (req, res, contentLength) => {
   const isReasoning =
     !thinkingDisabled &&
     !modelId.includes("bolt") &&
-    (modelId.includes("nemotron") || modelId.includes("reasoning") || modelId.includes("think") ||
-    modelId.includes("glimmer"));
+    (modelId.includes("nemotron") || modelId.includes("reasoning") || modelId.includes("think"));
 
   let timeoutMs = 30000;
   if (isReasoning) timeoutMs = textLength > 2000 ? 180000 : 120000;

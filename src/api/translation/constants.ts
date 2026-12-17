@@ -46,11 +46,7 @@ export const isReasoningModel = (modelId: string): boolean => {
   if (typeof modelId !== "string") return false;
   const entry = Object.values(AI_MODELS).find((m) => m.id === modelId);
   if (entry?.reasoning !== undefined) return entry.reasoning;
-  return modelId.includes("nemotron") || modelId.includes("reasoning") || modelId.includes("think") ||
-    // Meta "muse-glimmer" razona en delta.reasoning_content antes de la traducción
-    // (verificado en runtime), pero SÍ acepta temperature/top_p, así que solo se le
-    // da el presupuesto/timeout de razonador, no se le quita el muestreo.
-    modelId.includes("glimmer");
+  return modelId.includes("nemotron") || modelId.includes("reasoning") || modelId.includes("think");
 };
 
 /**
