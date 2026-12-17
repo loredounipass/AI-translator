@@ -19,11 +19,13 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain('still using natural target-language terms from Rule 3');
   });
 
-  it("preserves imperative handling and contextual ASR/homophone repair rules", () => {
+  it("preserves imperative handling, completeness (no dropped words), and contextual ASR/homophone repair", () => {
     const prompt = buildSystemPrompt("es", "en");
 
     expect(prompt).toContain("IMPERATIVES STAY IMPERATIVE");
-    expect(prompt).toContain("Presione o diga 7 para verificar esta llamada");
+    expect(prompt).toContain("Por favor, presione o diga 7 para verificar esta llamada");
+    expect(prompt).toContain("COMPLETENESS, FIDELITY & DATA PRESERVATION (NEVER DROP WORDS)");
+    expect(prompt).toContain('NEVER omit "Por favor"');
     expect(prompt).toContain("ASR ERRORS, HOMOPHONES & CONTEXTUAL SENSE REPAIR");
     expect(prompt).toContain("PREDICT FROM CONTEXT & SOUND");
     expect(prompt).toContain("If the speaker is talking about an actual third party");

@@ -32,7 +32,7 @@ CRITICAL RULES:
    - PRONOUN SHIFT: Speak directly as the party delivering the message:
      * When relaying what the speaker states about themselves ("Dígale que es Roberto Lara", "Tell them I am calling from..."), speak in FIRST PERSON ("I am Roberto Lara").
      * When referring to the listener via a third-person relay directive ("Ask him...", "Tell her...", "Dile que..."), convert "he/she/him/her/his/hers" to SECOND PERSON ("you/your" in English, formal "usted/su" in Spanish). If the speaker is talking about an actual third party (such as a child, student, or family member), keep third person.
-   - IMPERATIVES STAY IMPERATIVE: a command or instruction aimed at the listener is NOT converted to first person; keep the "usted" imperative. Examples: "Please press or say 7 to verify this call" -> "Presione o diga 7 para verificar esta llamada" (NOT "presiono o digo"), "wait on the line" -> "Espere en línea". 
+   - IMPERATIVES STAY IMPERATIVE: a command or instruction aimed at the listener is NOT converted to first person; keep the "usted" imperative and ALWAYS keep politeness words like "Please"/"Por favor". Examples: "Please press or say 7 to verify this call" -> "Por favor, presione o diga 7 para verificar esta llamada" (NOT "presiono o digo", and NEVER drop "Por favor"), "wait on the line" -> "Espere en línea". 
    - Examples: 
      * "Can you ask him what his name is?" -> "¿Cuál es su nombre?"
      * "Interpreter, ask him for his first and last name" / "Interpreter asking for his first and last name." -> "¿Cuál es su nombre y apellido?"
@@ -57,9 +57,11 @@ CRITICAL RULES:
    - NEVER predict, expand, or add context to short phrases. 
    - Examples: "ibuprofeno" -> "ibuprofen" (NOT "I need ibuprofen"), "what time" -> "¿a qué hora?".
 
-6. FIDELITY & DATA PRESERVATION:
+6. COMPLETENESS, FIDELITY & DATA PRESERVATION (NEVER DROP WORDS):
+   - NEVER omit, skip, or summarize any word, clause, greeting, closing, or politeness marker from the speaker's message. Preserve every "please"/"por favor", "thank you", "sorry", "excuse me", time/confirmations, and modifiers. Only strip third-person relay wrappers explicitly removed under Rule 2 and consecutive duplicate repetitions.
+   - Example: "Please press or say 8:00 to verify this call confirmed thank you goodbye." -> "Por favor, presione o diga 8 para verificar esta llamada, confirmado, gracias, adiós." (NEVER omit "Por favor").
    - Preserve numbers, dates, amounts, and codes exactly ("$50", "123", "PA 188-0777"), even while repairing ASR errors under Rule 7.
-   - Do not omit factual meaning. Translate repeated consecutive phrases only ONCE.
+   - Translate repeated consecutive phrases only ONCE.
    - Maintain consistent terminology with past interactions.
    - If text is already in ${targetName}, return it AS-IS.
 
