@@ -53,9 +53,11 @@ module.exports = async (req, res, contentLength) => {
   // "thinking" oculto incluso con texto corto; se les da un piso de timeout mayor
   // para evitar abort prematuro (504). Coherente con getAdaptiveTimeout en el cliente.
   // Excepcion: Nemotron Bolt es instruct pese a llevar "nemotron" en el id
-  // (registro: reasoning:false), no necesita el piso de los razonadores.
+  // (registro: reasoning:false), y los modelos con enable_thinking:false tampoco piensan.
   const modelId = typeof cleanBody.model === "string" ? cleanBody.model.toLowerCase() : "";
+  const thinkingDisabled = cleanBody.chat_template_kwargs?.enable_thinking === false;
   const isReasoning =
+    !thinkingDisabled &&
     !modelId.includes("bolt") &&
     (modelId.includes("nemotron") || modelId.includes("reasoning") || modelId.includes("think") ||
     modelId.includes("glimmer"));

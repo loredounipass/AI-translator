@@ -23,6 +23,7 @@ const resolveModelConfig = (modelId: string) => {
     maxOutputTokens: entry?.maxOutputTokens,
     maxOutputTokensCap: entry?.maxOutputTokensCap,
     reasoningEffort: entry?.reasoningEffort,
+    chatTemplateKwargs: entry?.chatTemplateKwargs,
     stream: entry?.stream ?? true,
   };
 };
@@ -98,6 +99,7 @@ export const translate = async (
     maxOutputTokens: modelConfig.maxOutputTokens,
     maxOutputTokensCap: modelConfig.maxOutputTokensCap,
     reasoningEffort: modelConfig.reasoningEffort,
+    chatTemplateKwargs: modelConfig.chatTemplateKwargs,
     stream: modelConfig.stream,
   }).then((translated) => {
     translationMemory.add(cleanedText, translated, sourceLang, targetLang, modelId);

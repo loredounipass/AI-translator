@@ -30,7 +30,8 @@ const Header = ({
   onOpenFeedback,
 }: HeaderProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentModel = searchParams.get("model") || DEFAULT_MODEL;
+  const requestedModel = searchParams.get("model") || DEFAULT_MODEL;
+  const currentModel = AI_MODELS[requestedModel] ? requestedModel : DEFAULT_MODEL;
   const currentProvider = searchParams.get("provider") || AI_MODELS[currentModel]?.apiProvider || "nvidia";
   const { getKey } = useApiKey();
 
@@ -104,7 +105,7 @@ const Header = ({
     const newParams = new URLSearchParams(searchParams);
     newParams.set("provider", newProvider);
     if (newProvider === "nvidia") {
-      newParams.set("model", "nvidia-diffusiongemma");
+      newParams.set("model", DEFAULT_MODEL);
     } else if (newProvider === "google") {
       newParams.set("model", "google-gemini-3-5-flash");
     } else if (newProvider === "openai") {

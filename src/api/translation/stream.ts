@@ -1,77 +1,16 @@
-import { getApiUrl, getAdaptiveTimeout, getAdaptiveMaxTokens, isReasoningModel } from "./constants";
+import { getApiUrl, getAdaptiveTimeout } from "./constants";
 import { stripXmlWrapper } from "./filters";
+import { BaseTranslationRequestOptions, buildTranslationRequestBody } from "./request";
 
 
-export interface StreamRequestOptions {
-  modelId: string;
-  messages: any[];
-  temperature?: number | null;
-  topP?: number | null;
-  apiKey?: string;
-  provider?: string;
-  signal?: AbortSignal;
+export interface StreamRequestOptions extends BaseTranslationRequestOptions {
   onData: (text: string) => void;
-  textLength?: number;
-  maxInputTokens?: number;
-  maxOutputTokens?: number;
-  maxOutputTokensCap?: number;
-  reasoningEffort?: "low" | "medium" | "high";
 }
 
 
 // EJECUTAR PETICIÓN DE TRADUCCIÓN MEDIANTE STREAMING
 export const executeStreamRequest = async (options: StreamRequestOptions): Promise<string> => {
-  const textLen = options.textLength || 0;
-  // Los límites de tokens NO se hardcodean aquí: provienen del registro de modelos
-  // (src/utils/constants.ts) y llegan vía options. maxOutputTokensCap es opcional y,
-  // si falta, usa maxOutputTokens como techo del presupuesto adaptativo.
-  const maxOutputLimit = options.maxOutputTokens;
-  const outputBudgetCap = options.maxOutputTokensCap ?? maxOutputLimit;
-  const isReasoning = isReasoningModel(options.modelId);
-  // Solo los verdaderos modelos de razonamiento (reasoning/think) rechazan el
-  // muestreo personalizado. Nemotron Lightning/Ultra mantienen sus parámetros.
-  const omitsSampling = options.modelId.includes("reasoning") || options.modelId.includes("think");
-  const adaptiveTokens = getAdaptiveMaxTokens(textLen, outputBudgetCap, isReasoning);
-
-  const requestBody: any = {
-    model: options.modelId,
-    messages: options.messages,
-    max_tokens: maxOutputLimit ? Math.min(adaptiveTokens, maxOutputLimit) : adaptiveTokens,
-    stream: true,
-  };
-
-  // apiKey/provider van al proxy (Vercel), que los usa para elegir el proveedor real.
-  requestBody.apiKey = options.apiKey;
-  requestBody.provider = options.provider;
-
-  // Esfuerzo de razonamiento: solo modelos que lo declaran en el registro (opt-in).
-  // Es un flat param de NVIDIA integrate ("reasoning_effort"); la forma anidada
-  // "reasoning: {effort}" es rechazada con 400. Recorta el thinking -> mas rapido.
-  if (options.reasoningEffort) {
-    requestBody.reasoning_effort = options.reasoningEffort;
-  }
-
-  // NOTA: NO se envían max_input_tokens / max_output_tokens. La API de integración
-  // de NVIDIA (/v1/chat/completions) los rechaza con HTTP 400 ("Unsupported parameter(s)"),
-  // igual que el resto de proveedores. El límite de salida ya lo controla max_tokens.
-
-  // Los modelos de razonamiento suelen rechazar o ignorar parámetros de muestreo
-  // personalizados; no se envían para evitar 4xx del proveedor.
-  if (!omitsSampling && options.temperature !== null && options.temperature !== undefined) {
-    requestBody.temperature = options.temperature;
-  }
-
-  if (!omitsSampling && options.topP !== null && options.topP !== undefined) {
-    requestBody.top_p = options.topP;
-  }
-
-  if (options.provider === "anthropic") {
-    const sysMsg = requestBody.messages.find((m: any) => m.role === "system");
-    if (sysMsg) {
-      requestBody.system = sysMsg.content;
-      requestBody.messages = requestBody.messages.filter((m: any) => m.role !== "system");
-    }
-  }
+  const { requestBody, isReasoning, textLen } = buildTranslationRequestBody(options, true);
 
   const timeoutMs = getAdaptiveTimeout(textLen, isReasoning);
   const timeoutController = new AbortController();

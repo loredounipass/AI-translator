@@ -16,7 +16,7 @@ export interface AIModel {
   modelType: "chat" | "translation-only";
   // Pensador (thinker) o instruct instantaneo. Fuente de verdad para el badge de la UI
   // y para isReasoningModel (presupuesto/timeout/retries). Explicito por modelo porque
-  // la heuristica del id falla con Nemotron Bolt (instruct pese a llevar "nemotron").
+  // la heuristica del id falla con Nemotron Bolt y modelos con thinking desactivado.
   reasoning?: boolean;
   temperature?: number | null;
   topP?: number | null;
@@ -27,16 +27,23 @@ export interface AIModel {
   // Opt-in: solo se envia a la API si el modelo lo declara. Verificado en muse-glimmer:
   // "low" recorta el thinking ~2.3x (340->150 tokens) manteniendo el razonamiento.
   reasoningEffort?: "low" | "medium" | "high";
+  // Argumentos opcionales del chat template (p. ej. { enable_thinking: false } en
+  // NVIDIA integrate para desactivar el razonamiento en modelos híbridos).
+  chatTemplateKwargs?: Record<string, boolean | string | number>;
   stream?: boolean;
 }
 
 
 // REGISTRO DE MODELOS DE IA DISPONIBLES
 export const AI_MODELS: Record<string, AIModel> = {
-  "nvidia-diffusiongemma": {
-    id: "google/diffusiongemma-26b-a4b-it",
-    name: "DiffusionGemma 26B A4B IT",
-    provider: "Google",
+  // Nemotron 3.5 Super VL: thinking desactivado via chat_template_kwargs
+  // (enable_thinking: false) para inferencia directa sin CoT. Se omiten
+  // parallel_tool_calls (no se envian tools) y seed del spec original;
+  // max_tokens 16384 -> maxOutputTokens/maxOutputTokensCap, timeout adaptativo.
+  "nvidia-nemotron-3-5-super-vl": {
+    id: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    name: "Nemotron 3.5 Super VL 120B",
+    provider: "NVIDIA",
     apiProvider: "nvidia",
     free: true,
     modelType: "chat",
@@ -44,8 +51,9 @@ export const AI_MODELS: Record<string, AIModel> = {
     temperature: 1,
     topP: 0.95,
     maxInputTokens: 32000,
-    maxOutputTokens: 42000,
-    maxOutputTokensCap: 42000,
+    maxOutputTokens: 16384,
+    maxOutputTokensCap: 16384,
+    chatTemplateKwargs: { enable_thinking: false },
     stream: true,
   },
   "nvidia-nemotron-3-5-lightning": {
@@ -131,10 +139,10 @@ export const AI_MODELS: Record<string, AIModel> = {
     maxOutputTokensCap: 4096,
     stream: false,
   },
-  // Servido a traves de NVIDIA integrate (namespace de id "meta/"), igual que
-  // DiffusionGemma usa "google/". apiProvider es "nvidia" porque el proxy solo
-  // conoce nvidia/openai/anthropic/google. Se omiten top_k y timeout del spec
-  // original: la app no envia top_k y el timeout es adaptativo (getAdaptiveTimeout).
+  // Servido a traves de NVIDIA integrate (namespace de id "meta/"). apiProvider es
+  // "nvidia" porque el proxy solo conoce nvidia/openai/anthropic/google. Se omiten
+  // top_k y timeout del spec original: la app no envia top_k y el timeout es
+  // adaptativo (getAdaptiveTimeout).
   "meta-muse": {
     id: "meta/muse-glimmer-30b",
     name: "Muse Glimmer 30B",
@@ -255,4 +263,4 @@ export const AI_MODELS: Record<string, AIModel> = {
 
 
 // MODELO POR DEFECTO
-export const DEFAULT_MODEL = "nvidia-diffusiongemma";
+export const DEFAULT_MODEL = "nvidia-nemotron-3-5-super-vl";
