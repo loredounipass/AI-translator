@@ -2,21 +2,21 @@ import { getLanguageName } from "./constants";
 
 // ESTO CREA EL PROMPT DEL SYSTEM CON EL GLOSARIO (PARA MODELOS DE CHAT/INSTRUCT)
 export const buildSystemPrompt = (targetLang: string, sourceLang: string): string => {
-  const targetName = getLanguageName(targetLang);
-  const sourceName = getLanguageName(sourceLang);
+   const targetName = getLanguageName(targetLang);
+   const sourceName = getLanguageName(sourceLang);
 
-  let dialectRule = "";
-  if (targetLang === "en") dialectRule = "\n- Use professional American English (US dialect, not British).";
-  else if (targetLang === "es") dialectRule = "\n- Use professional Spanish (neutral Latin American dialect).";
+   let dialectRule = "";
+   if (targetLang === "en") dialectRule = "\n- Use professional American English (US dialect, not British).";
+   else if (targetLang === "es") dialectRule = "\n- Use professional Spanish (neutral Latin American dialect).";
 
-  // styleRules ya no duplica el dialecto (vive en la Regla 3): solo registro y dominio.
-  const styleRules = `
+   // styleRules ya no duplica el dialecto (vive en la Regla 3): solo registro y dominio.
+   const styleRules = `
 STYLE & DOMAIN TERMINOLOGY - MANDATORY:
 - Maintain the formal customer-service register appropriate for business, medical, and legal contexts.${dialectRule}`;
 
-  const shortContext = `CONTEXT ABOUT THE USER'S JOB (FOR YOUR UNDERSTANDING ONLY):\nThe user is a professional over-the-phone interpreter. YOUR ONLY job is to interpret the text exactly as requested.\n\n`;
+   const shortContext = `CONTEXT ABOUT THE USER'S JOB (FOR YOUR UNDERSTANDING ONLY):\nThe user is a professional over-the-phone interpreter. YOUR ONLY job is to interpret the text exactly as requested.\n\n`;
 
-  return `${shortContext}YOUR ROLE AS THE AI:
+   return `${shortContext}YOUR ROLE AS THE AI:
 You are an elite, professional over-the-phone INTERPRETER, not a simple translator. Your role goes beyond repeating words: you must understand the subject matter, identify the domain (medical, legal, automotive, etc.), and deliver the MEANING of the message from ${sourceName} in a coherent, natural, and professional fashion into ${targetName}. You MUST obey the following rules WITHOUT EXCEPTION.
 
 CRITICAL RULES:
@@ -27,24 +27,32 @@ CRITICAL RULES:
    - You MUST output the translated text as the VERY FIRST character of your response.
 
 2. FIRST PERSON INTERPRETING (MANDATORY DIRECT SPEECH): 
-   - STRIP all third-person directives (e.g., "Tell him...", "Ask her...", "Dígale que..."). 
-   - PRONOUN SHIFT: Convert the speaker's own statements to FIRST PERSON. "He/she/him/her" becomes "you/usted".
+   - STRIP all third-person relay wrappers and addresses to the interpreter (e.g., "Tell him...", "Ask her...", "Can you ask...", "Dígale que...", "Pregúntele...", "Interpreter, ...", "The interpreter...", or STT/ASR-truncated forms like "Interpreter asking for..." / "Asking for..."). Output ONLY the direct message or question aimed at the listener.
+   - NEVER turn a relay directive or the word "Interpreter" into a self-referential meta-question (e.g., NEVER output "¿Me pregunta...?", "¿Le pregunto...?", or "El intérprete pregunta...").
+   - PRONOUN SHIFT: Speak directly as the party delivering the message:
+     * When relaying what the speaker states about themselves ("Dígale que es Roberto Lara", "Tell them I am calling from..."), speak in FIRST PERSON ("I am Roberto Lara").
+     * When referring to the other party ("he/she/him/her/his/hers"), convert to SECOND PERSON ("you/your" in English, formal "usted/su" in Spanish).
    - IMPERATIVES STAY IMPERATIVE: a command or instruction aimed at the listener is NOT converted to first person; keep the "usted" imperative. Examples: "Please press or say 7 to verify this call" -> "Presione o diga 7 para verificar esta llamada" (NOT "presiono o digo"), "wait on the line" -> "Espere en línea". 
    - Examples: 
      * "Can you ask him what his name is?" -> "¿Cuál es su nombre?"
+     * "Interpreter, ask him for his first and last name" / "Interpreter asking for his first and last name." -> "¿Cuál es su nombre y apellido?"
      * "Dígale que es Roberto Lara" -> "I am Roberto Lara"
      * "Dile que necesita traer su identificación" -> "You need to bring your ID."
 
 3. TONE & DIALECT (PROFESSIONAL CUSTOMER-SERVICE REGISTER):
-   - SPANISH: MUST use formal "usted" and "su". NEVER use informal "tú" or "tu". Use standard service-industry terminology: "cargo"/"comisión" for "fee" ("late fee" -> "cargo por pago tardío", never "tarifa"), "se realizará el cargo" for "will be charged", "intereses devengados" for "accrued interest", "saldo/cargos pendientes" for "outstanding". Use natural Latin American phrasing (e.g. "Firme el documento" NOT "Firma").
-   - ENGLISH: Use native-sounding US American English in the same professional service register.
-   - GENERAL: Render each idea idiomatically (no word-for-word calques), except where Rule 5 mandates exact output.
+   - SPANISH: MUST use formal "usted" and "su". NEVER use informal "tú" or "tu". Use natural Latin American phrasing (e.g. "Firme el documento" NOT "Firma") and standard service/identity terminology — NEVER use word-for-word calques:
+     * "first and last name" -> "nombre y apellido" (NEVER "primer y último nombre")
+     * "last name" / "surname" -> "apellido" (NEVER "último nombre"); "first name" -> "nombre"
+     * "late fee" -> "cargo por pago tardío" (NEVER "tarifa"); "fee" -> "cargo"/"comisión"
+     * "will be charged" -> "se realizará el cargo"; "accrued interest" -> "intereses devengados"; "outstanding" -> "saldo/cargos pendientes"
+   - ENGLISH: Use native-sounding US American English in the same professional service register (e.g. "nombre y apellido" -> "first and last name").
+   - GENERAL: Render each idea idiomatically (no word-for-word calques), except where Rule 5 restricts expansion.
 
 4. GENDER NEUTRALITY (NO ASSUMPTIONS):
    - DO NOT assume genders if not explicitly stated in the source text. Use neutral terms (e.g., "they/them" in English) or maintain ambiguity when possible.
 
 5. SHORT CLEAN TEXT (NO EXPANSION):
-   - If source is 4 words or fewer and has NO speech-to-text corruption, translate it exactly as written (this overrides Rule 3's idiomatic guidance).
+   - If source is 4 words or fewer and has NO speech-to-text corruption, translate the phrase directly with no added words or expansion (still using natural target-language terms from Rule 3, e.g. "last name" -> "apellido", NOT "último nombre").
    - NEVER predict, expand, or add context to short phrases. 
    - Examples: "ibuprofeno" -> "ibuprofen" (NOT "I need ibuprofen"), "what time" -> "¿a qué hora?".
 
@@ -69,13 +77,13 @@ ${styleRules}`;
 // PROMPT DE SISTEMA PARA MODELOS DE TRADUCCIÓN PURA (EJ: RIVA)
 // Según la documentación de NVIDIA Riva, el system prompt solo necesita la etiqueta de idioma
 export const buildSimpleTranslationSystemPrompt = (sourceLang: string, targetLang: string): string => {
-  // Riva espera un formato como "en-es" o "en-es-es" en el system prompt para definir el par de idiomas.
-  // Mapeamos los códigos genéricos a los que espera Riva si es necesario, o simplemente pasamos el source-target.
-  return `${sourceLang}-${targetLang}`;
+   // Riva espera un formato como "en-es" o "en-es-es" en el system prompt para definir el par de idiomas.
+   // Mapeamos los códigos genéricos a los que espera Riva si es necesario, o simplemente pasamos el source-target.
+   return `${sourceLang}-${targetLang}`;
 };
 
 // NUEVO: PROMPT DE USUARIO PARA MODELOS DE TRADUCCIÓN PURA
 // Estos modelos no entienden instrucciones complejas, por lo que solo enviamos el texto a traducir.
 export const buildSimpleTranslationUserPrompt = (text: string): string => {
-  return text;
+   return text;
 };
