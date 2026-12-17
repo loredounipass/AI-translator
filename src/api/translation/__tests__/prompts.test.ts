@@ -19,11 +19,15 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain('still using natural target-language terms from Rule 3');
   });
 
-  it("preserves imperative handling and word-level ASR repair rules", () => {
+  it("preserves imperative handling and contextual ASR/homophone repair rules", () => {
     const prompt = buildSystemPrompt("es", "en");
 
     expect(prompt).toContain("IMPERATIVES STAY IMPERATIVE");
     expect(prompt).toContain("Presione o diga 7 para verificar esta llamada");
-    expect(prompt).toContain("ASR ERRORS & WORD-LEVEL REPAIR");
+    expect(prompt).toContain("ASR ERRORS, HOMOPHONES & CONTEXTUAL SENSE REPAIR");
+    expect(prompt).toContain("PREDICT FROM CONTEXT & SOUND");
+    expect(prompt).toContain('"I\'m his mad teacher and in science" -> "I\'m his math teacher and science"');
+    expect(prompt).toContain('"bring to you attention dad he\'s actually a good kid"');
+    expect(prompt).toContain("STRICT REPAIR BOUNDARIES");
   });
 });
