@@ -18,7 +18,7 @@ export const executeStandardRequest = async (options: StandardRequestOptions): P
     {
       headers: { "Content-Type": "application/json" },
       signal: options.signal,
-      timeout: getAdaptiveTimeout(textLen, isReasoning),
+      timeout: getAdaptiveTimeout(textLen, isReasoning, options.minTimeoutMs),
     }
   );
 

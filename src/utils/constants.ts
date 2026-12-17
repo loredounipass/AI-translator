@@ -29,6 +29,8 @@ export interface AIModel {
   // Argumentos opcionales del chat template (p. ej. { enable_thinking: false } en
   // NVIDIA integrate para desactivar el razonamiento en modelos híbridos).
   chatTemplateKwargs?: Record<string, boolean | string | number>;
+  // Piso mínimo de timeout (ms) para modelos muy grandes (p. ej. 550B) aunque tengan thinking desactivado.
+  minTimeoutMs?: number;
   stream?: boolean;
 }
 
@@ -117,6 +119,7 @@ export const AI_MODELS: Record<string, AIModel> = {
     maxInputTokens: 32000,
     maxOutputTokens: 42000,
     chatTemplateKwargs: { enable_thinking: false },
+    minTimeoutMs: 120000,
     stream: true,
   },
 

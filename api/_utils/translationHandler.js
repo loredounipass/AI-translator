@@ -56,13 +56,14 @@ module.exports = async (req, res, contentLength) => {
   // (registro: reasoning:false), y los modelos con enable_thinking:false tampoco piensan.
   const modelId = typeof cleanBody.model === "string" ? cleanBody.model.toLowerCase() : "";
   const thinkingDisabled = cleanBody.chat_template_kwargs?.enable_thinking === false;
+  const isLargeModel = modelId.includes("ultra") || modelId.includes("550b");
   const isReasoning =
     !thinkingDisabled &&
     !modelId.includes("bolt") &&
     (modelId.includes("nemotron") || modelId.includes("reasoning") || modelId.includes("think"));
 
   let timeoutMs = 30000;
-  if (isReasoning) timeoutMs = textLength > 2000 ? 180000 : 120000;
+  if (isReasoning || isLargeModel) timeoutMs = textLength > 2000 ? 180000 : 120000;
   if (textLength > 5000) timeoutMs = Math.max(timeoutMs, 120000);
   else if (textLength > 2000) timeoutMs = Math.max(timeoutMs, 90000);
   else if (textLength > 500) timeoutMs = Math.max(timeoutMs, 60000);
@@ -103,10 +104,13 @@ module.exports = async (req, res, contentLength) => {
       });
       proxyReq.on("error", (err) => {
         if (!res.headersSent) res.status(502).json({ error: "Proxy stream error" });
+        else res.end();
         resolve();
       });
       proxyReq.setTimeout(timeoutMs, () => { 
         proxyReq.destroy(); 
+        if (!res.headersSent) res.status(504).json({ error: "Translation request timed out" });
+        else res.end();
         resolve();
       });
       proxyReq.end(bodyStr);

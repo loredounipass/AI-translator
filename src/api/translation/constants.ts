@@ -24,13 +24,18 @@ export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve,
  * (Nemotron Omni, etc.) may spend a long time in their hidden thinking trace
  * even on short inputs, so they get a much larger floor to avoid premature aborts.
  */
-export const getAdaptiveTimeout = (textLength: number, isReasoning?: boolean): number => {
+export const getAdaptiveTimeout = (
+  textLength: number,
+  isReasoning?: boolean,
+  minTimeoutMs?: number
+): number => {
+  let timeout = 30_000;
   // Reasoning: el "thinking" oculto puede tardar mucho aunque el texto sea corto.
-  if (isReasoning) return textLength > 2000 ? 180_000 : 120_000;
-  if (textLength > 5000) return 120_000;
-  if (textLength > 2000) return 90_000;
-  if (textLength > 500) return 60_000;
-  return 30_000;
+  if (isReasoning) timeout = textLength > 2000 ? 180_000 : 120_000;
+  else if (textLength > 5000) timeout = 120_000;
+  else if (textLength > 2000) timeout = 90_000;
+  else if (textLength > 500) timeout = 60_000;
+  return minTimeoutMs ? Math.max(timeout, minTimeoutMs) : timeout;
 };
 
 /**

@@ -96,16 +96,17 @@ export const useTranslatedTextLogic = () => {
 
     requestIdRef.current += 1;
     const currentRequestId = requestIdRef.current;
+    const requestController = new AbortController();
 
     try {
       setIsTranslating(true);
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
-      abortControllerRef.current = new AbortController();
+      abortControllerRef.current = requestController;
 
       const translated = await translate(targetLang, sourceLang, value, mId, {
-        signal: abortControllerRef.current.signal,
+        signal: requestController.signal,
         apiKey: apiKeyRef.current || undefined,
         provider: apiProviderRef.current,
         onData: (text) => {
@@ -138,9 +139,10 @@ export const useTranslatedTextLogic = () => {
         }
       }
     } catch (error) {
+      const wasUserAborted = requestController.signal.aborted === true;
       const isCanceled =
         axios.isCancel(error) ||
-        (error instanceof DOMException && error.name === "AbortError") ||
+        (wasUserAborted && error instanceof DOMException && error.name === "AbortError") ||
         (error as any)?.name === "CanceledError" ||
         (error as any)?.code === "ERR_CANCELED";
 
@@ -151,6 +153,8 @@ export const useTranslatedTextLogic = () => {
       console.error("[AI Translator] Translation error:", error);
       if (currentRequestId === requestIdRef.current) {
         setTranslatedText([]);
+        const detail = error instanceof Error ? error.message : "No se recibió respuesta del modelo";
+        showErrorToast("Error de traducción", detail);
       }
     } finally {
       if (currentRequestId === requestIdRef.current) {

@@ -24,6 +24,7 @@ const resolveModelConfig = (modelId: string) => {
     maxOutputTokensCap: entry?.maxOutputTokensCap,
     reasoningEffort: entry?.reasoningEffort,
     chatTemplateKwargs: entry?.chatTemplateKwargs,
+    minTimeoutMs: entry?.minTimeoutMs,
     stream: entry?.stream ?? true,
   };
 };
@@ -100,6 +101,7 @@ export const translate = async (
     maxOutputTokensCap: modelConfig.maxOutputTokensCap,
     reasoningEffort: modelConfig.reasoningEffort,
     chatTemplateKwargs: modelConfig.chatTemplateKwargs,
+    minTimeoutMs: modelConfig.minTimeoutMs,
     stream: modelConfig.stream,
   }).then((translated) => {
     translationMemory.add(cleanedText, translated, sourceLang, targetLang, modelId);

@@ -1,6 +1,7 @@
 import { AI_MODELS, DEFAULT_MODEL } from "../../../utils/constants";
-import { isReasoningModel } from "../constants";
+import { getAdaptiveTimeout, isReasoningModel } from "../constants";
 import { buildTranslationRequestBody } from "../request";
+import { executeTranslationRequest } from "../executor";
 
 describe("Model registry and disable-thinking configuration", () => {
   it("removes DiffusionGemma and Muse Glimmer and sets Nemotron 3.5 Super VL as default", () => {
@@ -150,5 +151,41 @@ describe("Model registry and disable-thinking configuration", () => {
     expect(claudeBody.system).toBe("sys prompt");
     expect(claudeBody.messages).toEqual([{ role: "user", content: "hi" }]);
     expect(claudeBody.stream).toBe(false);
+  });
+
+  it("keeps 120s timeout floor for Nemotron 3 Ultra even with thinking disabled", () => {
+    const ultra = AI_MODELS["nvidia-nemotron-3-ultra"];
+    expect(ultra.minTimeoutMs).toBe(120000);
+    expect(getAdaptiveTimeout(25, false, ultra.minTimeoutMs)).toBe(120000);
+    expect(getAdaptiveTimeout(25, false)).toBe(30000);
+  });
+
+  it("does not retry non-retryable HTTP 400 errors and surfaces detail", async () => {
+    const originalFetch = global.fetch;
+    let calls = 0;
+    global.fetch = (async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({ error: { message: "Unsupported parameter" } }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      await expect(
+        executeTranslationRequest({
+          modelId: "nvidia/nemotron-3-ultra-550b-a55b",
+          messages: [{ role: "user", content: "Hello" }],
+          maxOutputTokens: 42000,
+          provider: "nvidia",
+          apiKey: "nvapi-test",
+          stream: true,
+          onData: () => {},
+        })
+      ).rejects.toThrow(/HTTP Error: 400 - Unsupported parameter/);
+      expect(calls).toBe(1);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 });

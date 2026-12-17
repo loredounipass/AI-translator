@@ -12,13 +12,14 @@ export interface StreamRequestOptions extends BaseTranslationRequestOptions {
 export const executeStreamRequest = async (options: StreamRequestOptions): Promise<string> => {
   const { requestBody, isReasoning, textLen } = buildTranslationRequestBody(options, true);
 
-  const timeoutMs = getAdaptiveTimeout(textLen, isReasoning);
+  const timeoutMs = getAdaptiveTimeout(textLen, isReasoning, options.minTimeoutMs);
   const timeoutController = new AbortController();
   const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
 
   let combinedSignal: AbortSignal;
+  let onUserAbort: (() => void) | null = null;
   if (options.signal) {
-    const onUserAbort = () => {
+    onUserAbort = () => {
       timeoutController.abort();
       clearTimeout(timeoutId);
     };
@@ -37,15 +38,37 @@ export const executeStreamRequest = async (options: StreamRequestOptions): Promi
   }
 
   try {
-    const fetchResponse = await fetch(getApiUrl(options.provider), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(requestBody),
-      signal: combinedSignal,
-    });
+    let fetchResponse: Response;
+    try {
+      fetchResponse = await fetch(getApiUrl(options.provider), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+        signal: combinedSignal,
+      });
+    } catch (fetchErr) {
+      if (timeoutController.signal.aborted && !options.signal?.aborted) {
+        throw new Error(`Translation request timed out after ${timeoutMs}ms`);
+      }
+      throw fetchErr;
+    }
 
     if (!fetchResponse.ok) {
-      throw new Error(`HTTP Error: ${fetchResponse.status}`);
+      let detail = "";
+      try {
+        const rawErr = await fetchResponse.text();
+        if (rawErr) {
+          try {
+            const parsedErr = JSON.parse(rawErr);
+            detail = parsedErr?.error?.message || parsedErr?.detail || parsedErr?.error || parsedErr?.message || rawErr;
+          } catch {
+            detail = rawErr;
+          }
+        }
+      } catch {
+      }
+      const trimmedDetail = typeof detail === "string" ? detail.trim().slice(0, 300) : "";
+      throw new Error(`HTTP Error: ${fetchResponse.status}${trimmedDetail ? ` - ${trimmedDetail}` : ""}`);
     }
 
     const reader = fetchResponse.body?.getReader();
@@ -59,11 +82,24 @@ export const executeStreamRequest = async (options: StreamRequestOptions): Promi
     let buffer = "";
 
     while (true) {
-      if (combinedSignal.aborted) {
+      if (options.signal?.aborted) {
         reader.cancel();
         throw new DOMException("Aborted", "AbortError");
       }
-      const { done, value } = await reader.read();
+      if (timeoutController.signal.aborted) {
+        reader.cancel();
+        throw new Error(`Translation request timed out after ${timeoutMs}ms`);
+      }
+      let readResult: ReadableStreamReadResult<Uint8Array>;
+      try {
+        readResult = await reader.read();
+      } catch (readErr) {
+        if (timeoutController.signal.aborted && !options.signal?.aborted) {
+          throw new Error(`Translation request timed out after ${timeoutMs}ms`);
+        }
+        throw readErr;
+      }
+      const { done, value } = readResult;
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
@@ -124,7 +160,7 @@ export const executeStreamRequest = async (options: StreamRequestOptions): Promi
     }
 
     if (!accumulatedRawText.trim()) {
-      if (isReasoning && accumulatedReasoning.trim()) {
+      if (accumulatedReasoning.trim()) {
         // El modelo razonó pero no alcanzó a emitir la respuesta visible (budget agotado
         // durante el thinking). Damos un error accionable en lugar del genérico.
         throw new Error("El modelo de razonamiento agotó el presupuesto en el thinking sin emitir la traducción");
@@ -147,6 +183,9 @@ export const executeStreamRequest = async (options: StreamRequestOptions): Promi
     return translated;
   } finally {
     clearTimeout(timeoutId);
+    if (options.signal && onUserAbort) {
+      options.signal.removeEventListener("abort", onUserAbort);
+    }
   }
 };
 

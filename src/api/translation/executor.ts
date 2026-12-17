@@ -46,11 +46,13 @@ export const executeTranslationRequest = async (options: TranslationExecutorOpti
       }
     } catch (error) {
       if (axios.isCancel(error)) throw error;
-      if (error instanceof DOMException) throw error;
+      if (error instanceof DOMException && error.name === "AbortError" && options?.signal?.aborted) {
+        throw error;
+      }
 
       const isAuthError =
         (axios.isAxiosError(error) && error.response?.status === 401) ||
-        (error instanceof Error && /HTTP Error: 40[13]/.test(error.message));
+        (error instanceof Error && /^HTTP Error:\s*40[13]\b/.test(error.message));
 
       if (isAuthError) {
         throw new Error("AUTH_ERROR: Invalid or missing API key (401)");
@@ -58,14 +60,30 @@ export const executeTranslationRequest = async (options: TranslationExecutorOpti
 
       if (axios.isAxiosError(error)) {
         const status = error.response?.status;
-        if (status === 429 || (status && status >= 500 && status < 600)) {
+        if (
+          status === 429 ||
+          (status && status >= 500 && status < 600) ||
+          error.code === "ECONNABORTED" ||
+          error.code === "ETIMEDOUT"
+        ) {
           lastError = error;
           continue;
         }
       }
-      if (error instanceof Error && error.message.startsWith("HTTP Error: ")) {
-        lastError = error;
-        continue;
+      if (error instanceof Error) {
+        const httpMatch = error.message.match(/^HTTP Error:\s*(\d+)/);
+        if (httpMatch) {
+          const status = parseInt(httpMatch[1], 10);
+          if (status === 429 || (status >= 500 && status < 600)) {
+            lastError = error;
+            continue;
+          }
+          throw new Error(`Error en traducción AI: ${error.message}`);
+        }
+        if (error.message.startsWith("Translation request timed out")) {
+          lastError = error;
+          continue;
+        }
       }
 
       throw new Error(`Error en traducción AI: ${(error as Error).message}`);

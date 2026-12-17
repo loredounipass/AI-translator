@@ -18,6 +18,8 @@ export interface BaseTranslationRequestOptions {
   reasoningEffort?: "low" | "medium" | "high";
   // Argumentos del chat template (p. ej. { enable_thinking: false } en NVIDIA integrate).
   chatTemplateKwargs?: ChatTemplateKwargs;
+  // Piso mínimo de timeout (ms) para modelos muy grandes aunque no piensen.
+  minTimeoutMs?: number;
 }
 
 export interface BuiltTranslationRequest {
