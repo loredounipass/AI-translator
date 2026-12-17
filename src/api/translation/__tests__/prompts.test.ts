@@ -26,7 +26,8 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("Presione o diga 7 para verificar esta llamada");
     expect(prompt).toContain("ASR ERRORS, HOMOPHONES & CONTEXTUAL SENSE REPAIR");
     expect(prompt).toContain("PREDICT FROM CONTEXT & SOUND");
-    expect(prompt).toContain('"I\'m his mad teacher and in science" -> "I\'m his math teacher and science"');
+    expect(prompt).toContain("If the speaker is talking about an actual third party");
+    expect(prompt).toContain('"I\'m his mad teacher and in science" -> "I\'m his math teacher and science" -> "soy su docente de matemáticas y ciencias"');
     expect(prompt).toContain('"bring to you attention dad he\'s actually a good kid"');
     expect(prompt).toContain("STRICT REPAIR BOUNDARIES");
   });

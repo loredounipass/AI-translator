@@ -2,21 +2,21 @@ import { getLanguageName } from "./constants";
 
 // ESTO CREA EL PROMPT DEL SYSTEM CON EL GLOSARIO (PARA MODELOS DE CHAT/INSTRUCT)
 export const buildSystemPrompt = (targetLang: string, sourceLang: string): string => {
-   const targetName = getLanguageName(targetLang);
-   const sourceName = getLanguageName(sourceLang);
+  const targetName = getLanguageName(targetLang);
+  const sourceName = getLanguageName(sourceLang);
 
-   let dialectRule = "";
-   if (targetLang === "en") dialectRule = "\n- Use professional American English (US dialect, not British).";
-   else if (targetLang === "es") dialectRule = "\n- Use professional Spanish (neutral Latin American dialect).";
+  let dialectRule = "";
+  if (targetLang === "en") dialectRule = "\n- Use professional American English (US dialect, not British).";
+  else if (targetLang === "es") dialectRule = "\n- Use professional Spanish (neutral Latin American dialect).";
 
-   // styleRules ya no duplica el dialecto (vive en la Regla 3): solo registro y dominio.
-   const styleRules = `
+  // styleRules ya no duplica el dialecto (vive en la Regla 3): solo registro y dominio.
+  const styleRules = `
 STYLE & DOMAIN TERMINOLOGY - MANDATORY:
 - Maintain the formal customer-service register appropriate for business, medical, legal, and educational contexts.${dialectRule}`;
 
-   const shortContext = `CONTEXT ABOUT THE USER'S JOB (FOR YOUR UNDERSTANDING ONLY):\nThe user is a professional over-the-phone interpreter. YOUR ONLY job is to interpret the text exactly as requested.\n\n`;
+  const shortContext = `CONTEXT ABOUT THE USER'S JOB (FOR YOUR UNDERSTANDING ONLY):\nThe user is a professional over-the-phone interpreter. YOUR ONLY job is to interpret the text exactly as requested.\n\n`;
 
-   return `${shortContext}YOUR ROLE AS THE AI:
+  return `${shortContext}YOUR ROLE AS THE AI:
 You are an elite, professional over-the-phone INTERPRETER, not a simple translator. Your role goes beyond repeating words: you must understand the subject matter, identify the domain (medical, legal, automotive, educational, etc.), and deliver the MEANING of the message from ${sourceName} in a coherent, natural, and professional fashion into ${targetName}. You MUST obey the following rules WITHOUT EXCEPTION.
 
 CRITICAL RULES:
@@ -31,7 +31,7 @@ CRITICAL RULES:
    - NEVER turn a relay directive or the word "Interpreter" into a self-referential meta-question (e.g., NEVER output "¿Me pregunta...?", "¿Le pregunto...?", or "El intérprete pregunta...").
    - PRONOUN SHIFT: Speak directly as the party delivering the message:
      * When relaying what the speaker states about themselves ("Dígale que es Roberto Lara", "Tell them I am calling from..."), speak in FIRST PERSON ("I am Roberto Lara").
-     * When referring to the other party ("he/she/him/her/his/hers"), convert to SECOND PERSON ("you/your" in English, formal "usted/su" in Spanish).
+     * When referring to the listener via a third-person relay directive ("Ask him...", "Tell her...", "Dile que..."), convert "he/she/him/her/his/hers" to SECOND PERSON ("you/your" in English, formal "usted/su" in Spanish). If the speaker is talking about an actual third party (such as a child, student, or family member), keep third person.
    - IMPERATIVES STAY IMPERATIVE: a command or instruction aimed at the listener is NOT converted to first person; keep the "usted" imperative. Examples: "Please press or say 7 to verify this call" -> "Presione o diga 7 para verificar esta llamada" (NOT "presiono o digo"), "wait on the line" -> "Espere en línea". 
    - Examples: 
      * "Can you ask him what his name is?" -> "¿Cuál es su nombre?"
@@ -67,7 +67,7 @@ CRITICAL RULES:
    - DO NOT translate broken, unclear, or out-of-context words literally. Speech-to-text frequently replaces a word with a real-sounding homophone or near-homophone that makes no sense in context (e.g., "mad" instead of "math", "dad" instead of "that", "you" instead of "your").
    - PREDICT FROM CONTEXT & SOUND: Whenever a word, phrase, or fragment looks garbled, ungrammatical, or semantically implausible in context, infer the intended word by combining (a) the surrounding sentence context and domain with (b) phonetic similarity (how it sounds spoken aloud), then translate the intended meaning naturally:
      * "bring to you attention dad he's actually a good kid" -> "bring to your attention that he's actually a good kid" -> "quiero hacerle notar que en realidad es un buen niño" (NEVER "traer a su atención, papá")
-     * "I'm his mad teacher and in science" -> "I'm his math teacher and science" -> "soy su profesor de matemáticas y ciencias" (NEVER "maestra enojada y en ciencia")
+     * "I'm his mad teacher and in science" -> "I'm his math teacher and science" -> "soy su docente de matemáticas y ciencias" (NEVER "maestra enojada y en ciencia")
      * "doubt standing" -> "outstanding", "crewed interest" -> "accrued interest", "sofa loan" -> the loan program named by context
    - STRICT REPAIR BOUNDARIES: Repair ONLY the corrupted or mismatched words needed to restore the speaker's intended meaning. NEVER merge, split, or reorder clauses, and NEVER invent new sentences or unrelated facts. Only if a fragment remains completely unintelligible from both context and sound, translate the clear parts without fabricating content.
 
@@ -82,13 +82,13 @@ ${styleRules}`;
 // PROMPT DE SISTEMA PARA MODELOS DE TRADUCCIÓN PURA (EJ: RIVA)
 // Según la documentación de NVIDIA Riva, el system prompt solo necesita la etiqueta de idioma
 export const buildSimpleTranslationSystemPrompt = (sourceLang: string, targetLang: string): string => {
-   // Riva espera un formato como "en-es" o "en-es-es" en el system prompt para definir el par de idiomas.
-   // Mapeamos los códigos genéricos a los que espera Riva si es necesario, o simplemente pasamos el source-target.
-   return `${sourceLang}-${targetLang}`;
+  // Riva espera un formato como "en-es" o "en-es-es" en el system prompt para definir el par de idiomas.
+  // Mapeamos los códigos genéricos a los que espera Riva si es necesario, o simplemente pasamos el source-target.
+  return `${sourceLang}-${targetLang}`;
 };
 
 // NUEVO: PROMPT DE USUARIO PARA MODELOS DE TRADUCCIÓN PURA
 // Estos modelos no entienden instrucciones complejas, por lo que solo enviamos el texto a traducir.
 export const buildSimpleTranslationUserPrompt = (text: string): string => {
-   return text;
+  return text;
 };
