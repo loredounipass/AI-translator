@@ -122,6 +122,21 @@ export const AI_MODELS: Record<string, AIModel> = {
     minTimeoutMs: 120000,
     stream: true,
   },
+  "nvidia-qwen4-35b-a3b": {
+    id: "qwen/qwen4-35b-a3b",
+    name: "Qwen4 35B A3B",
+    provider: "NVIDIA",
+    apiProvider: "nvidia",
+    free: true,
+    modelType: "chat",
+    reasoning: false,
+    temperature: 0.5,
+    topP: 1,
+    maxInputTokens: 32000,
+    maxOutputTokens: 42000,
+    chatTemplateKwargs: { enable_thinking: false },
+    stream: true,
+  },
 
   "nvidia-riva-v2": {
     id: "nvidia/riva-translate-4b-instruct-v2",
