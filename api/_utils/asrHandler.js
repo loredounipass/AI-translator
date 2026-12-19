@@ -137,19 +137,22 @@ CRITICAL RULES:
           transcribedText = (candidate.content.parts[0].text || "").trim();
         }
       } else {
-        // SSE parsing for NVIDIA stream: true
+        // SSE parsing for NVIDIA stream: true. The SSE spec allows an optional
+        // single space after "data:", so accept BOTH "data: <payload>" and
+        // "data:<payload>" (previously only the spaced form was matched, so a
+        // provider sending "data:{...}" would be silently ignored).
         const lines = raw.split("\n");
         for (const line of lines) {
           const trimmedLine = line.trim();
-          if (!trimmedLine || trimmedLine === "data: [DONE]") continue;
-          if (trimmedLine.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(trimmedLine.substring(6));
-              const content = data.choices?.[0]?.delta?.content || data.delta?.text || "";
-              transcribedText += content;
-            } catch {
-              // ignore parse errors for partial chunks
-            }
+          if (!trimmedLine || !trimmedLine.startsWith("data:")) continue;
+          const payload = trimmedLine.slice(5).trim();
+          if (payload === "[DONE]") continue;
+          try {
+            const data = JSON.parse(payload);
+            const content = data.choices?.[0]?.delta?.content || data.delta?.text || "";
+            transcribedText += content;
+          } catch {
+            // ignore parse errors for partial chunks
           }
         }
         
