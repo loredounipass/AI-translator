@@ -214,7 +214,11 @@ export const useTranslationTextFieldLogic = () => {
 
     if (listening) {
       resetTranscript();
-      textAtMicStartRef.current = e.target.value;
+      // GAP 5 FIX: trim trailing whitespace and keep micPrefixLenRef in sync so
+      // the prefix logic cannot produce a double space and the closing head is correct.
+      const micStartBase = e.target.value.trimEnd();
+      textAtMicStartRef.current = micStartBase;
+      micPrefixLenRef.current = micStartBase.length;
     } else if (e.target.value.trim() === "") {
       resetTranscript();
     }
@@ -300,8 +304,11 @@ export const useTranslationTextFieldLogic = () => {
 
           resetTranscript();
           previousTranscriptRef.current = "";
-          textAtMicStartRef.current = text;
-          micPrefixLenRef.current = text.length;
+          // GAP 5 FIX: trim trailing whitespace so the prefix logic (which adds
+          // exactly one space before the transcript) cannot produce a double space.
+          const micStartBase = text.trimEnd();
+          textAtMicStartRef.current = micStartBase;
+          micPrefixLenRef.current = micStartBase.length;
 
           await SpeechRecognition.startListening({
             continuous: true,

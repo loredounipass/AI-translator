@@ -98,9 +98,9 @@ describe("Native speech-to-text mode (interim updates)", () => {
     const prefix = "Texto previo del usuario. ";
     const text = prefix + "yo quiero ir al mercado";
     const closed = applyClosingPunctuation(text, prefix.length - 1, "yo quiero ir al mercado");
-    // Head survives byte-identical, only the tail gains the mark
+    // Head survives byte-identical, only the tail gains the mark + capitalization
     expect(closed.startsWith(prefix)).toBe(true);
-    expect(closed).toBe(prefix + "yo quiero ir al mercado.");
+    expect(closed).toBe(prefix + "Yo quiero ir al mercado.");
   });
 
   it("close keeps existing ending punctuation untouched (idempotent)", () => {
@@ -113,7 +113,7 @@ describe("Native speech-to-text mode (interim updates)", () => {
     const head = "primera oracion. ";
     const text = head + "segunda oracion en dictado";
     const closed = applyClosingPunctuation(text, head.length - 1, "segunda oracion en dictado");
-    expect(closed).toBe(head + "segunda oracion en dictado.");
+    expect(closed).toBe(head + "Segunda oracion en dictado.");
     // The first session's final period was NOT doubled or moved
     expect(closed.split("").filter((ch) => ch === ".").length).toBe(2);
   });
@@ -124,11 +124,11 @@ describe("Native speech-to-text mode (interim updates)", () => {
 // ---------------------------------------------------------------------------
 describe("addPunctuation regressions", () => {
   it("'yo quiero ...' is declarative, not a question", () => {
-    expect(addPunctuation("yo quiero ir al mercado")).toBe("yo quiero ir al mercado.");
+    expect(addPunctuation("yo quiero ir al mercado")).toBe("Yo quiero ir al mercado.");
   });
 
   it("French 'a manger' no longer becomes a question", () => {
-    expect(addPunctuation("a manger un pomme")).toBe("a manger un pomme.");
+    expect(addPunctuation("a manger un pomme")).toBe("A manger un pomme.");
   });
 
   it("inverted marks still force the matching ending", () => {
@@ -137,8 +137,8 @@ describe("addPunctuation regressions", () => {
   });
 
   it("real interrogatives still get '?'", () => {
-    expect(addPunctuation("que hora es")).toBe("que hora es?");
-    expect(addPunctuation("where is the station")).toBe("where is the station?");
+    expect(addPunctuation("que hora es")).toBe("Que hora es?");
+    expect(addPunctuation("where is the station")).toBe("Where is the station?");
   });
 
   it("already punctuated text is returned as-is (AI chunks safe)", () => {
