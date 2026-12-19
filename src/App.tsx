@@ -123,7 +123,7 @@ function App() {
           <Route
             path="/"
             element={
-              <div className="text-center text-[#111111] dark:text-slate-100 h-[calc(100vh-5rem)] w-full glass-pane rounded-2xl mt-20 sm:mt-20 md:mt-[5rem] overflow-hidden flex flex-col font-sans transition-colors duration-200">
+              <div className="text-center text-[#111111] dark:text-slate-100 h-[calc(100vh-4rem)] md:h-[calc(100vh-5rem)] w-full glass-pane mt-16 sm:mt-16 md:mt-[5rem] overflow-hidden flex flex-col font-sans transition-colors duration-200">
                 <LanguagesBar />
                 <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
                   <TranslationTextField />
