@@ -14,7 +14,10 @@ export const getApiUrl = (_provider?: string): string => {
 export const NVIDIA_API_URL = getApiUrl();
 export const MAX_RETRIES = 3;
 export const BASE_DELAY = 1000;
-export const CACHE_TTL = 3 * 60 * 1000;
+// NOTE: translationMemory is an in-memory, session-scoped cache bounded by
+// MAX_MEMORY_ITEMS. It intentionally does NOT expire entries by time (the model
+// is deterministic and re-translating identical text would be pure cost), so the
+// old CACHE_TTL constant was removed as dead code.
 
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

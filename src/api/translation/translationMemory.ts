@@ -50,7 +50,15 @@ export const translationMemory = {
       (p) => p.source === source.trim() && p.sourceLang === sourceLang && p.targetLang === targetLang
     );
     if (existingIndex !== -1) {
-      memoryBuffer.splice(existingIndex, 1);
+      const removed = memoryBuffer.splice(existingIndex, 1)[0];
+      // FIX (bug 1+2): keep cacheMap in sync with the buffer. When a pair is
+      // replaced, delete the OLD item's model-specific cache key so it cannot be
+      // orphaned (orphaned keys leak memory AND make removed translations resurface
+      // via get()). Preserve global "*" interpretations, and never delete the key
+      // we just set (same modelId => same key).
+      if (removed.modelId !== "*" && removed.modelId !== modelId) {
+        cacheMap.delete(getCacheKey(removed.source, removed.sourceLang, removed.targetLang, removed.modelId));
+      }
     }
 
     memoryBuffer.push({
@@ -64,9 +72,10 @@ export const translationMemory = {
 
     while (memoryBuffer.length > MAX_MEMORY_ITEMS) {
       const removed = memoryBuffer.shift();
-      if (removed) {
-        const removedKey = getCacheKey(removed.source, removed.sourceLang, removed.targetLang, removed.modelId);
-        cacheMap.delete(removedKey);
+      // FIX (bug 2): preserve global "*" interpretations on eviction; delete
+      // model-specific keys so cacheMap never grows beyond the buffer.
+      if (removed && removed.modelId !== "*") {
+        cacheMap.delete(getCacheKey(removed.source, removed.sourceLang, removed.targetLang, removed.modelId));
       }
     }
   },
