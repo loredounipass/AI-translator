@@ -396,7 +396,13 @@ export const useTranslationTextFieldLogic = () => {
         await SpeechRecognition.stopListening();
         resetTranscript();
         previousTranscriptRef.current = "";
-        textAtMicStartRef.current = "";
+        // FIX: PRESERVE the existing text when the source language changes. The new
+        // dictation must APPEND to what's already there, not replace it. Previously
+        // textAtMicStartRef was reset to "" (losing the text) while micPrefixLenRef
+        // kept a stale value, which also corrupted the closing punctuation.
+        const base = textRef.current.trimEnd();
+        textAtMicStartRef.current = base;
+        micPrefixLenRef.current = base.length;
         const effectiveSl = sr || sl;
         const slSanitizado = effectiveSl.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
         const idiomaOptimizado = normalizarLocale(MAPEO_LOCALES[slSanitizado] || sl);

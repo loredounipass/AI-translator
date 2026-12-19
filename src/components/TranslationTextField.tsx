@@ -65,6 +65,22 @@ const TranslationTextField = () => {
     };
   }, [aiStt.isProcessing]);
 
+  // AUTO-SCROLL: follow the source textarea as dictation grows it. Sticks to the
+  // bottom only while the user is near it, so manual scrolling up is respected.
+  const sourceStickToBottomRef = useRef(true);
+  const handleSourceScroll = () => {
+    const ta = textareaRef.current;
+    if (ta) {
+      sourceStickToBottomRef.current = ta.scrollHeight - ta.scrollTop - ta.clientHeight < 40;
+    }
+  };
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (ta && (listening || aiStt.isRecording) && sourceStickToBottomRef.current) {
+      ta.scrollTop = ta.scrollHeight;
+    }
+  }, [text, listening, aiStt.isRecording]);
+
   const statusVisible = !text && (showTranscribing || isRecording);
   // PLACEHOLDER ONLY ON A TRULY EMPTY FIELD: ANY TEXT (TYPED OR DICTATED) HIDES IT
   const placeholderVisible = !text && !statusVisible && !!placeholder;
@@ -101,6 +117,7 @@ const TranslationTextField = () => {
           ref={textareaRef}
           value={text}
           onChange={handleChangeText}
+          onScroll={handleSourceScroll}
           placeholder=""
           aria-label="Texto para traducción"
           spellCheck={false}

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useEffect, useCallback } from "react";
 import CopyIcon from "assets/CopyIcon";
 import { useTranslatedTextLogic } from "../hooks/useTranslatedTextLogic";
 
@@ -12,6 +12,25 @@ const TranslatedText = () => {
     displayedText,
     isStale
   } = useTranslatedTextLogic();
+
+  // AUTO-SCROLL: follow the translation as it grows (streaming). Only sticks to
+  // the bottom while the user is already near it, so manual scrolling up is respected.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (el) {
+      stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [translatedText]);
 
   return (
     <div className={`relative bg-[#f3f4f6]/40 dark:bg-slate-800/40 text-[#0f1720] dark:text-slate-100 font-sans font-normal leading-normal ${isRTL ? 'text-right' : 'text-left'} text-lg break-words min-h-[100px] border-t md:border-t-0 md:border-l border-white/30 dark:border-slate-700/30 flex-1 flex flex-col transition-colors`}>
@@ -35,7 +54,11 @@ const TranslatedText = () => {
           <span className="text-xs tracking-wide text-[#9ca3af] dark:text-slate-400">Translating...</span>
         </div>
       ) : (
-        <div className={`p-4 pl-5 md:pl-6 pb-14 overflow-auto max-h-[75vh] blue-scrollbar h-full whitespace-pre-wrap transition-opacity duration-300 ${isStale ? "opacity-50" : "opacity-100"}`}>
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className={`p-4 pl-5 md:pl-6 pb-14 overflow-auto max-h-[75vh] blue-scrollbar h-full whitespace-pre-wrap transition-opacity duration-300 ${isStale ? "opacity-50" : "opacity-100"}`}
+        >
           {translatedText.join("\n")}
         </div>
       )}
