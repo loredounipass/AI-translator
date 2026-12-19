@@ -4,6 +4,7 @@ import { useAuth } from "contexts/AuthContext";
 import { historyService } from "utils/historyService";
 import type { HistoryItem } from "utils/historyService";
 import { translationMemory } from "api/translation/translationMemory";
+import { DEFAULT_MODEL, AI_MODELS } from "utils/constants";
 import { showHistoryLimitNotification } from "./AppNotifications";
 import AddInterpretationModal from "./AddInterpretationModal";
 import { Virtuoso } from "react-virtuoso";
@@ -67,13 +68,29 @@ const HistoryPanel = ({ isOpen, onClose }: HistoryPanelProps) => {
 
   const clearHistory = async () => {
     if (!user) return;
+    // clearAll preserves favorites; capture them from the current state first
+    const favorites = history.filter((item) => item.is_favorite);
     await historyService.clearAll(user.id);
-    setHistory([]);
+    setHistory(favorites);
     setShowClearConfirm(false);
-    historyLoadedRef.current = false; // Reset ref
+    historyLoadedRef.current = true;
 
-    // Fresh start: clear in-memory translation memory
+    // Reset the in-memory cache, then reload the favorites so they survive as
+    // few-shot context (same modelId derivation as useTranslatedTextLogic).
     translationMemory.clear();
+    const modelKey = searchParams.get("model") || DEFAULT_MODEL;
+    const config = AI_MODELS[modelKey as keyof typeof AI_MODELS] || AI_MODELS[DEFAULT_MODEL as keyof typeof AI_MODELS];
+    for (const item of favorites) {
+      if (item.source_text?.trim() && item.translated_text?.trim()) {
+        translationMemory.add(
+          item.source_text.trim(),
+          item.translated_text.trim(),
+          item.source_lang,
+          item.target_lang,
+          config.id
+        );
+      }
+    }
   };
 
   const deleteItem = async (id: string) => {
@@ -210,7 +227,7 @@ const HistoryPanel = ({ isOpen, onClose }: HistoryPanelProps) => {
               <div className="flex justify-end mb-2 shrink-0">
                 {showClearConfirm ? (
                   <div className="flex items-center gap-3 text-xs bg-red-50 dark:bg-red-900/20 px-3 py-1.5 rounded text-slate-700 dark:text-slate-300">
-                    <span>Are you sure you want to delete?</span>
+                    <span>Delete all history? Favorites are kept.</span>
                     <button onClick={clearHistory} className="font-bold text-red-600 dark:text-red-400 hover:underline">Yes</button>
                     <button onClick={() => setShowClearConfirm(false)} className="font-medium text-slate-500 dark:text-slate-400 hover:underline">No</button>
                   </div>

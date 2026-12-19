@@ -146,10 +146,12 @@ export const historyService = {
     },
 
     async clearAll(userId: string): Promise<boolean> {
+        // Favorites are preserved: only non-favorite items are deleted.
         const { error } = await supabase
             .from("translation_history")
             .delete()
-            .eq("user_id", userId);
+            .eq("user_id", userId)
+            .eq("is_favorite", false);
 
         if (error) {
             notifyAuthExpired(error);
