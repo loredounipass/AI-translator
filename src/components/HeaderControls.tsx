@@ -18,8 +18,8 @@ interface HeaderControlsProps {
   onOpenFeedback?: () => void;
   // "inline": fila del header (desktop). "stacked": menú móvil apilado.
   layout: "inline" | "stacked";
-  // Menú móvil: se llama tras cada acción (selección de modelo/proveedor, history,
-  // auth, API keys) para cerrar el panel. En desktop no se pasa (no-op).
+  // Menú móvil: cierra el panel tras history/auth/API keys/usuario. La selección de
+  // proveedor/modelo NO lo cierra (el menú solo se cierra manualmente: X, clic fuera, Escape).
   onAction?: () => void;
 }
 
@@ -97,20 +97,17 @@ const HeaderControls = ({
     const provider = modelConfig?.apiProvider || "nvidia";
     if (!user) {
       openAuth();
-      onAction?.();
       return;
     }
     const hasKey = getKey(provider);
     if (!hasKey) {
       onApiKeyNeeded(provider);
-      onAction?.();
       return;
     }
     const newParams = new URLSearchParams(searchParams);
     newParams.set("model", value);
     newParams.set("provider", provider);
     setSearchParams(newParams);
-    onAction?.();
   };
 
   const selectProvider = (newProvider: string) => {
@@ -129,7 +126,6 @@ const HeaderControls = ({
       newParams.delete("model");
     }
     setSearchParams(newParams);
-    onAction?.();
   };
 
   // ── MENÚ MÓVIL (apilado, liquid-glass) ─────────────────────────────────
