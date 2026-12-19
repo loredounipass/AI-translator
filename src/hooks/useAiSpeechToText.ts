@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useApiKey } from "../contexts/ApiKeyContext";
-import { showInfoToast, showWarningToast, showErrorToast } from "../components/AppNotifications";
+import { showInfoToast, showWarningToast, showErrorToast, showAsrDesktopOnlyNotification } from "../components/AppNotifications";
 
 const STORAGE_KEY = "aiSttEnabled";
 
@@ -117,6 +117,20 @@ const isFatalError = (errorMsg: string): boolean => {
 };
 
 
+// DETECT MOBILE DEVICES (PHONES/TABLETS): AI transcription (ASR) is desktop-only.
+// Covers Android phones/tablets, iPhone/iPod, Windows Phone and iPad (including
+// iPadOS 13+, which reports as a Mac with multi-touch). Touch-screen Windows
+// laptops are NOT matched (their UA has no "Mac"/mobile tokens), so they stay allowed.
+const isMobileDevice = (): boolean => {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/Android|iPhone|iPod|Windows Phone|IEMobile|Opera Mini/i.test(ua)) return true;
+  if (/iPad/i.test(ua)) return true;
+  if (/Mac/.test(ua) && navigator.maxTouchPoints > 1) return true;
+  return false;
+};
+
+
 // MAIN HOOK FOR AI SPEECH TO TEXT
 export const useAiSpeechToText = (
   onChunk: (text: string) => void,
@@ -157,8 +171,15 @@ export const useAiSpeechToText = (
   }, []);
 
 
-  // TOGGLE AI SPEECH TO TEXT STATE
-  const toggleAiStt = useCallback(() => setAiStt(!isAiStt), [isAiStt, setAiStt]);
+  // TOGGLE AI SPEECH TO TEXT STATE — ASR is desktop-only: block activation on
+  // mobile devices and inform the user; disabling is always allowed.
+  const toggleAiStt = useCallback(() => {
+    if (!isAiStt && isMobileDevice()) {
+      showAsrDesktopOnlyNotification();
+      return;
+    }
+    setAiStt(!isAiStt);
+  }, [isAiStt, setAiStt]);
 
 
   // STOP RECORDING AUDIO AND TRIGGER STOP CALLBACK (AFTER PENDING TRANSCRIPTIONS SETTLE)

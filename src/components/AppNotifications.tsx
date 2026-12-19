@@ -333,6 +333,61 @@ export const showAudioErrorNotification = (title: string, description: string) =
 };
 
 
+// SHOW ASR DESKTOP-ONLY NOTIFICATION (AI transcription is not available on mobile)
+export const showAsrDesktopOnlyNotification = () => {
+  notification.open({
+    message: (
+      <span style={{ fontWeight: 700, fontSize: 14, color: "#1e293b" }}>
+        Transcripción AI no disponible
+      </span>
+    ),
+    description: (
+      <span style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>
+        La transcripción AI (ASR) solo está disponible en ordenadores de escritorio.
+      </span>
+    ),
+    icon: (
+      <div
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          background: "linear-gradient(135deg, #3b82f6, #2563eb)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+          <line x1="8" y1="21" x2="16" y2="21" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+        </svg>
+      </div>
+    ),
+    placement: "topRight",
+    duration: 5,
+    style: {
+      borderRadius: 14,
+      boxShadow:
+        "0 8px 32px rgba(59,130,246,0.15), 0 2px 8px rgba(0,0,0,0.08)",
+      border: "1px solid #dbeafe",
+      padding: "14px 18px",
+    },
+  });
+};
+
+
 // SHOW SUCCESS TOAST
 export const showSuccessToast = (title: string, description?: string) => {
   notification.open({
