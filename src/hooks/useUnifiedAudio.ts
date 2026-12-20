@@ -224,12 +224,20 @@ export const useUnifiedAudio = ({ onSilenceTimeout, enableVad = true }: UseUnifi
             showWarningToast("Aviso", "No compartiste el audio del sistema.");
             displayStream.getTracks().forEach(t => t.stop());
           } else {
+            // Solo se necesita el audio. getDisplayMedia se pide con video para que
+            // el selector funcione en todos los navegadores, pero la pista de video
+            // nunca se usa: capturarla continuamente consume mucha memoria/CPU, así
+            // que se detiene de inmediato y queda corriendo solo el audio.
+            displayStream.getVideoTracks().forEach((t) => t.stop());
+
             displayStreamRef.current = displayStream;
             setSystemAudioActive(true);
 
-            const tracks = displayStream.getTracks();
-            if (tracks.length > 0) {
-              tracks[0].addEventListener("ended", () => {
+            // El aviso de "compartición terminada" va sobre la pista de AUDIO:
+            // tracks[0] podría ser la de video (recién detenida) y su "ended" no cuenta.
+            const audioTrack = displayStream.getAudioTracks()[0];
+            if (audioTrack) {
+              audioTrack.addEventListener("ended", () => {
                 showInfoToast("Información", "Compartición de audio del sistema terminada");
                 setSystemAudioActive(false);
               });
