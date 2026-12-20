@@ -122,7 +122,7 @@ const SpeechControls = ({
       {(aiStt.isAiStt || browserSupportsSpeechRecognition) && (
         <button
           onClick={() => handleSpeech()}
-          disabled={isProcessing || aiStt.isProcessing}
+          disabled={!isRecording && (isProcessing || aiStt.isProcessing)}
           aria-label={isRecording ? "Detener reconocimiento" : "Iniciar reconocimiento"}
           className="bg-none border-none cursor-pointer p-1 transition-all duration-200 text-[#111] dark:text-slate-300 disabled:cursor-not-allowed disabled:opacity-50 hover:not-disabled:scale-105 ml-2"
         >
