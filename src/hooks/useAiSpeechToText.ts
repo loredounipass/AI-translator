@@ -8,18 +8,17 @@ const STORAGE_KEY = "aiSttEnabled";
 // STREAMING CHUNK TUNING (AI STT).
 // The mic is captured CONTINUOUSLY as raw PCM (no MediaRecorder). Every
 // CHUNK_SEND_INTERVAL_MS — or earlier when the lightweight VAD detects a
-// natural pause — a chunk is carved from the rolling buffer: the new audio plus
-// a short OVERLAP tail so a word cut at the boundary is re-covered by the next
-// chunk. Chunks are transcribed by the SAME /api/completions ASR endpoint and
-// appended on screen through mergeSharedOverlap (text is never erased).
+// natural pause — a chunk of strictly NEW audio (no overlap) is carved from the
+// rolling buffer and transcribed by the SAME /api/completions ASR endpoint, then
+// appended on screen (text is never erased). There is deliberately NO overlap:
+// re-sending a tail made the model transcribe the same audio twice, and when the
+// two transcriptions differed the text dedup failed and words got duplicated.
 const AI_STT_SAMPLE_RATE = 16000;
 const CHUNK_SEND_INTERVAL_MS = 2000;   // timer heartbeat: bounds worst-case latency
-const CHUNK_OVERLAP_SECONDS = 0.7;     // re-send tail so boundary words aren't lost
 const MIN_CHUNK_SAMPLES = 1600;        // ~0.1s: below this a chunk is noise, skip it
 const VOICE_RMS_THRESHOLD = 0.01;      // captured-sample RMS above this = voice active
 const VOICE_END_SILENT_BLOCKS = 4;     // consecutive silent blocks (~1s) closes a chunk
 const CAPTURE_BUFFER_SIZE = 4096;      // ScriptProcessor block size (~256ms @16kHz)
-const MAX_RECORDING_MS = 60000;
 
 
 // LOG TO CONSOLE IN DEVELOPMENT MODE
@@ -56,7 +55,6 @@ export const useAiSpeechToText = (
   const [error, setError] = useState<string | null>(null);
 
   const { getKey } = useApiKey();
-  const maxDurationTimeoutRef = useRef<number | null>(null);
   const onStopRequestRef = useRef(onStopRequest);
   onStopRequestRef.current = onStopRequest;
   // SERIAL QUEUE: CHUNKS MUST LAND IN SPOKEN ORDER, NOT IN FETCH-RESOLUTION ORDER
@@ -207,18 +205,22 @@ export const useAiSpeechToText = (
   }, [sendAudioSamples]);
 
 
-  // CARVE THE NEXT CHUNK (new audio + overlap tail) AND ENQUEUE IT.
+  // CARVE THE NEXT CHUNK (strictly new audio, no overlap) AND ENQUEUE IT.
   // minNewSamples guards against sending noise / tiny fragments.
   const sendChunkIfAny = useCallback((minNewSamples: number) => {
     const newSamples = totalSamplesRef.current - lastSentSampleRef.current;
     if (newSamples < minNewSamples) return;
 
-    const overlapSamples = Math.floor(CHUNK_OVERLAP_SECONDS * AI_STT_SAMPLE_RATE);
-    const chunkStart = Math.max(0, lastSentSampleRef.current - overlapSamples);
+    const chunkStart = lastSentSampleRef.current;
     const samples = extractSamples(segmentsRef.current, chunkStart, totalSamplesRef.current);
-    lastSentSampleRef.current = totalSamplesRef.current;
 
     enqueueSend(samples);
+
+    // Everything up to totalSamples has now been handed to the queue. Reset the
+    // rolling buffer so it does not grow unbounded (there is no time limit).
+    segmentsRef.current = [];
+    totalSamplesRef.current = 0;
+    lastSentSampleRef.current = 0;
   }, [enqueueSend]);
 
   const sendChunkIfAnyRef = useRef(sendChunkIfAny);
@@ -274,11 +276,6 @@ export const useAiSpeechToText = (
 
   // STOP RECORDING: flush the tail, tear down capture, await the queue
   const stopRecording = useCallback(async () => {
-    if (maxDurationTimeoutRef.current) {
-      window.clearTimeout(maxDurationTimeoutRef.current);
-      maxDurationTimeoutRef.current = null;
-    }
-
     const wasActive = isRecordingRef.current;
     isRecordingRef.current = false;
 
@@ -352,13 +349,8 @@ export const useAiSpeechToText = (
       sendChunkIfAnyRef.current(MIN_CHUNK_SAMPLES);
     }, CHUNK_SEND_INTERVAL_MS);
 
-    maxDurationTimeoutRef.current = window.setTimeout(() => {
-      showWarningToast("Límite de tiempo", "Tiempo máximo de grabación (60s) alcanzado.");
-      stopRecording();
-    }, MAX_RECORDING_MS);
-
     logDev("[AI-STT:start] Streaming capture started, sampleRate:", AI_STT_SAMPLE_RATE);
-  }, [mediaStream, stopRecording]);
+  }, [mediaStream]);
 
 
   useEffect(() => {

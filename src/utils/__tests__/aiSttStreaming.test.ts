@@ -104,8 +104,8 @@ describe("extractSamples: chunk window carving", () => {
 });
 
 // ---------------------------------------------------------------------------
-describe("chunk window sequencing (overlap re-covers the boundary)", () => {
-  it("consecutive windows re-send the overlap so no word is lost at a cut", () => {
+describe("chunk window sequencing (no overlap -> no duplication)", () => {
+  it("consecutive windows are disjoint: every sample is covered exactly once", () => {
     // 100 samples built in 10-sample segments; value at index i is i.
     const segments: Float32Array[] = [];
     for (let i = 0; i < 100; i += 10) {
@@ -114,25 +114,30 @@ describe("chunk window sequencing (overlap re-covers the boundary)", () => {
       segments.push(seg);
     }
 
-    const overlapSamples = 3;
+    // Current hook behavior: chunkStart = lastSent (NO overlap), buffer resets.
     let lastSent = 0;
     const chunks: number[][] = [];
     for (let end = 20; end <= 100; end += 20) {
-      const chunkStart = Math.max(0, lastSent - overlapSamples);
+      const chunkStart = lastSent; // no overlap: start exactly where we left off
       chunks.push(Array.from(extractSamples(segments, chunkStart, end)));
       lastSent = end;
     }
 
     // First window: [0, 20)
     expect(chunks[0]).toEqual(Array.from({ length: 20 }, (_, i) => i));
-    // Second window starts 3 samples BEFORE lastSent (overlap) -> [17, 40)
-    expect(chunks[1][0]).toBe(17);
-    // The overlap region [17,20) is present again in the second window
-    expect(chunks[1].slice(0, 3)).toEqual([17, 18, 19]);
-    // Union of all windows covers every sample at least once
-    const covered = new Set<number>();
-    chunks.forEach((c) => c.forEach((v) => covered.add(v)));
-    for (let i = 0; i < 100; i++) expect(covered.has(i)).toBe(true);
+    // Second window starts exactly where the first ended -> [20, 40), no re-send
+    expect(chunks[1][0]).toBe(20);
+
+    // No sample appears in more than one chunk (this is what prevented the
+    // duplicated-text bug: the old overlap re-sent audio and the model
+    // transcribed the same region twice).
+    const counts = new Map<number, number>();
+    chunks.forEach((c) => c.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1)));
+    const duplicated = Array.from(counts.entries()).filter(([, n]) => n > 1);
+    expect(duplicated).toEqual([]);
+
+    // Union still covers every sample exactly once (no gaps)
+    for (let i = 0; i < 100; i++) expect(counts.get(i)).toBe(1);
   });
 });
 
