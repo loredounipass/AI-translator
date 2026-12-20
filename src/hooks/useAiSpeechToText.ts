@@ -1,9 +1,25 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useApiKey } from "../contexts/ApiKeyContext";
-import { showInfoToast, showWarningToast, showErrorToast, showAsrDesktopOnlyNotification } from "../components/AppNotifications";
-import { blobToWavBase64, isFatalError, isMobileDevice } from "../utils/aiSttLogic";
+import { showWarningToast, showErrorToast, showAsrDesktopOnlyNotification } from "../components/AppNotifications";
+import { samplesToWavBase64, extractSamples, computeRms, isFatalError, isMobileDevice } from "../utils/aiSttLogic";
 
 const STORAGE_KEY = "aiSttEnabled";
+
+// STREAMING CHUNK TUNING (AI STT).
+// The mic is captured CONTINUOUSLY as raw PCM (no MediaRecorder). Every
+// CHUNK_SEND_INTERVAL_MS — or earlier when the lightweight VAD detects a
+// natural pause — a chunk is carved from the rolling buffer: the new audio plus
+// a short OVERLAP tail so a word cut at the boundary is re-covered by the next
+// chunk. Chunks are transcribed by the SAME /api/completions ASR endpoint and
+// appended on screen through mergeSharedOverlap (text is never erased).
+const AI_STT_SAMPLE_RATE = 16000;
+const CHUNK_SEND_INTERVAL_MS = 2500;   // timer heartbeat: bounds worst-case latency
+const CHUNK_OVERLAP_SECONDS = 0.7;     // re-send tail so boundary words aren't lost
+const MIN_CHUNK_SAMPLES = 1600;        // ~0.1s: below this a chunk is noise, skip it
+const VOICE_RMS_THRESHOLD = 0.01;      // captured-sample RMS above this = voice active
+const VOICE_END_SILENT_BLOCKS = 4;     // consecutive silent blocks (~1s) closes a chunk
+const CAPTURE_BUFFER_SIZE = 4096;      // ScriptProcessor block size (~256ms @16kHz)
+const MAX_RECORDING_MS = 60000;
 
 
 // LOG TO CONSOLE IN DEVELOPMENT MODE
@@ -22,7 +38,7 @@ const errorDev = (...args: any[]) => {
 };
 
 
-// MAIN HOOK FOR AI SPEECH TO TEXT
+// MAIN HOOK FOR AI SPEECH TO TEXT (STREAMING)
 export const useAiSpeechToText = (
   onChunk: (text: string) => void,
   sourceLang: string,
@@ -39,13 +55,34 @@ export const useAiSpeechToText = (
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const { getKey } = useApiKey();
   const maxDurationTimeoutRef = useRef<number | null>(null);
   const onStopRequestRef = useRef(onStopRequest);
   onStopRequestRef.current = onStopRequest;
   // SERIAL QUEUE: CHUNKS MUST LAND IN SPOKEN ORDER, NOT IN FETCH-RESOLUTION ORDER
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // CONTINUOUS CAPTURE STATE (replaces MediaRecorder)
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
+  const segmentsRef = useRef<Float32Array[]>([]);   // rolling PCM buffer
+  const totalSamplesRef = useRef<number>(0);
+  const lastSentSampleRef = useRef<number>(0);
+  const sendIntervalRef = useRef<number | null>(null);
+  const isRecordingRef = useRef<boolean>(false);
+  // Lightweight VAD over the captured samples (pause -> close chunk early)
+  const voiceActiveRef = useRef<boolean>(false);
+  const silentBlocksRef = useRef<number>(0);
+
+  // Latest callbacks/values without rebuilding the capture graph mid-session
+  const onChunkRef = useRef(onChunk);
+  onChunkRef.current = onChunk;
+  const selectedModelRef = useRef(selectedModel);
+  selectedModelRef.current = selectedModel;
+  const sourceLangRef = useRef(sourceLang);
+  sourceLangRef.current = sourceLang;
 
 
   // PERSIST AI SPEECH TO TEXT TOGGLE STATE
@@ -73,32 +110,12 @@ export const useAiSpeechToText = (
   }, [isAiStt, setAiStt]);
 
 
-  // STOP RECORDING AUDIO AND TRIGGER STOP CALLBACK (AFTER PENDING TRANSCRIPTIONS SETTLE)
-  const stopRecording = useCallback(async () => {
-    if (maxDurationTimeoutRef.current) {
-      window.clearTimeout(maxDurationTimeoutRef.current);
-      maxDurationTimeoutRef.current = null;
-    }
-
-    const recorder = mediaRecorderRef.current;
-    const wasActive = recorder && recorder.state !== "inactive";
-    if (wasActive) {
-      try { recorder.stop(); } catch { }
-    }
-
-    mediaRecorderRef.current = null;
-    setIsRecording(false);
-    // LET QUEUED TRANSCRIPTIONS FLUSH SO LATE WORDS ARE NOT SILENTLY DROPPED
-    await queueRef.current.catch(() => { });
-    if (wasActive && onStopRequestRef.current) onStopRequestRef.current();
-  }, []);
-
-
-  // CONVERT AUDIO BLOB SEND TO API FOR TRANSCRIPTION AND PROCESS RESPONSE
-  const sendAudioChunk = useCallback(async (blob: Blob) => {
-    const provider = selectedModel.includes("google") ? "google" : "nvidia";
+  // TRANSCRIBE ONE PCM CHUNK VIA THE EXISTING ASR ENDPOINT AND EMIT THE TEXT
+  const sendAudioSamples = useCallback(async (samples: Float32Array) => {
+    const model = selectedModelRef.current;
+    const provider = model.includes("google") ? "google" : "nvidia";
     const apiKey = getKey(provider);
-    logDev("[AI-STT:send] blob size:", blob.size, "mime:", blob.type, "provider:", provider);
+    logDev("[AI-STT:send] samples:", samples.length, "provider:", provider);
 
     if (!apiKey) {
       showErrorToast("Error de API Key", `No API key configured for ${provider}`);
@@ -106,15 +123,15 @@ export const useAiSpeechToText = (
       return;
     }
 
-    if (blob.size < 1000) {
-      logDev("[AI-STT:send] Skipping tiny blob (no speech detected)");
+    if (samples.length < MIN_CHUNK_SAMPLES) {
+      logDev("[AI-STT:send] Skipping tiny chunk (no speech detected)");
       return;
     }
 
     setIsProcessing(true);
     try {
-      const base64 = await blobToWavBase64(blob);
-      const cleanLang = (sourceLang || "auto").split("-")[0].toLowerCase();
+      const base64 = samplesToWavBase64(samples, AI_STT_SAMPLE_RATE);
+      const cleanLang = (sourceLangRef.current || "auto").split("-")[0].toLowerCase();
 
       const res = await fetch("/api/completions", {
         method: "POST",
@@ -126,7 +143,7 @@ export const useAiSpeechToText = (
           audio: base64,
           language: cleanLang,
           mime: "audio/wav",
-          model: selectedModel,
+          model,
         }),
       });
 
@@ -146,7 +163,7 @@ export const useAiSpeechToText = (
         logDev("[AI-STT:send] Transcription:", data.text.substring(0, 100));
         setError(null);
         const chunk = data.text.trim();
-        onChunk(chunk);
+        onChunkRef.current(chunk);
       } else {
         let errorMsg = "";
         if (data.error) {
@@ -179,10 +196,107 @@ export const useAiSpeechToText = (
     } finally {
       setIsProcessing(false);
     }
-  }, [getKey, onChunk, selectedModel, sourceLang]);
+  }, [getKey]);
 
 
-  // START RECORDING USING THE PROVIDED MEDIA STREAM
+  // CHAIN A CHUNK ONTO THE SERIAL QUEUE (spoken order preserved)
+  const enqueueSend = useCallback((samples: Float32Array) => {
+    queueRef.current = queueRef.current
+      .then(() => sendAudioSamples(samples))
+      .catch(() => { });
+  }, [sendAudioSamples]);
+
+
+  // CARVE THE NEXT CHUNK (new audio + overlap tail) AND ENQUEUE IT.
+  // minNewSamples guards against sending noise / tiny fragments.
+  const sendChunkIfAny = useCallback((minNewSamples: number) => {
+    const newSamples = totalSamplesRef.current - lastSentSampleRef.current;
+    if (newSamples < minNewSamples) return;
+
+    const overlapSamples = Math.floor(CHUNK_OVERLAP_SECONDS * AI_STT_SAMPLE_RATE);
+    const chunkStart = Math.max(0, lastSentSampleRef.current - overlapSamples);
+    const samples = extractSamples(segmentsRef.current, chunkStart, totalSamplesRef.current);
+    lastSentSampleRef.current = totalSamplesRef.current;
+
+    enqueueSend(samples);
+  }, [enqueueSend]);
+
+  const sendChunkIfAnyRef = useRef(sendChunkIfAny);
+  sendChunkIfAnyRef.current = sendChunkIfAny;
+
+
+  // LIGHTWEIGHT VAD OVER CAPTURED SAMPLES: a natural pause closes the chunk
+  // early (cleaner boundary). Best-effort — the timer heartbeat is the fallback.
+  const handleVoiceActivity = useCallback((block: Float32Array) => {
+    const rms = computeRms(block);
+    if (rms > VOICE_RMS_THRESHOLD) {
+      voiceActiveRef.current = true;
+      silentBlocksRef.current = 0;
+    } else if (voiceActiveRef.current) {
+      silentBlocksRef.current += 1;
+      if (silentBlocksRef.current >= VOICE_END_SILENT_BLOCKS) {
+        voiceActiveRef.current = false;
+        silentBlocksRef.current = 0;
+        sendChunkIfAnyRef.current(MIN_CHUNK_SAMPLES);
+      }
+    }
+  }, []);
+
+  const handleVoiceActivityRef = useRef(handleVoiceActivity);
+  handleVoiceActivityRef.current = handleVoiceActivity;
+
+
+  // TEAR DOWN THE CAPTURE GRAPH AND THE TIMER HEARTBEAT
+  const stopAudioCapture = useCallback(() => {
+    if (sendIntervalRef.current) {
+      window.clearInterval(sendIntervalRef.current);
+      sendIntervalRef.current = null;
+    }
+    if (processorRef.current) {
+      try { processorRef.current.onaudioprocess = null; } catch { }
+      try { processorRef.current.disconnect(); } catch { }
+      processorRef.current = null;
+    }
+    if (sourceNodeRef.current) {
+      try { sourceNodeRef.current.disconnect(); } catch { }
+      sourceNodeRef.current = null;
+    }
+    if (silentGainRef.current) {
+      try { silentGainRef.current.disconnect(); } catch { }
+      silentGainRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try { audioContextRef.current.close(); } catch { }
+      audioContextRef.current = null;
+    }
+  }, []);
+
+
+  // STOP RECORDING: flush the tail, tear down capture, await the queue
+  const stopRecording = useCallback(async () => {
+    if (maxDurationTimeoutRef.current) {
+      window.clearTimeout(maxDurationTimeoutRef.current);
+      maxDurationTimeoutRef.current = null;
+    }
+
+    const wasActive = isRecordingRef.current;
+    isRecordingRef.current = false;
+
+    // FLUSH: send any speech captured since the last chunk before stopping
+    if (wasActive) {
+      sendChunkIfAnyRef.current(MIN_CHUNK_SAMPLES);
+    }
+
+    stopAudioCapture();
+    setIsRecording(false);
+
+    // LET QUEUED TRANSCRIPTIONS FLUSH SO LATE WORDS ARE NOT SILENTLY DROPPED
+    await queueRef.current.catch(() => { });
+    if (wasActive && onStopRequestRef.current) onStopRequestRef.current();
+  }, [stopAudioCapture]);
+
+
+  // START CONTINUOUS CAPTURE FROM THE PROVIDED MEDIA STREAM
   const startRecording = useCallback((streamOverride?: MediaStream) => {
     const stream = streamOverride || mediaStream;
     if (!stream) {
@@ -191,41 +305,60 @@ export const useAiSpeechToText = (
     }
     setError(null);
 
-    let mimeType = "audio/webm;codecs=opus";
-    if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = "audio/webm";
-    if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = "audio/mp4";
-    if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = "";
+    // Reset the rolling buffer and chunk cursors
+    segmentsRef.current = [];
+    totalSamplesRef.current = 0;
+    lastSentSampleRef.current = 0;
+    voiceActiveRef.current = false;
+    silentBlocksRef.current = 0;
 
-    const recorderOptions: MediaRecorderOptions = {};
-    if (mimeType) recorderOptions.mimeType = mimeType;
+    const AudioCtx = (window.AudioContext || (window as any).webkitAudioContext) as any;
+    const audioContext = new AudioCtx({ sampleRate: AI_STT_SAMPLE_RATE });
+    audioContextRef.current = audioContext;
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch(() => { });
+    }
 
-    const recorder = new MediaRecorder(stream, recorderOptions);
-    mediaRecorderRef.current = recorder;
+    const source = audioContext.createMediaStreamSource(stream);
+    sourceNodeRef.current = source;
 
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) {
-        // Chain sequentially: a fast-resolving chunk must never overtake a slower one
-        queueRef.current = queueRef.current
-          .then(() => sendAudioChunk(event.data))
-          .catch(() => { });
-      }
+    const processor = audioContext.createScriptProcessor(CAPTURE_BUFFER_SIZE, 1, 1);
+    processorRef.current = processor;
+
+    // Mute the graph: the ScriptProcessor must reach the destination to run,
+    // but we never want the mic played back (feedback).
+    const silentGain = audioContext.createGain();
+    silentGain.gain.value = 0;
+    silentGainRef.current = silentGain;
+
+    processor.onaudioprocess = (event: AudioProcessingEvent) => {
+      const inputData = event.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(inputData);
+      segmentsRef.current.push(copy);
+      totalSamplesRef.current += copy.length;
+      handleVoiceActivityRef.current(copy);
     };
 
-    recorder.onerror = () => {
-      showErrorToast("Error", "Error en la grabación");
-      stopRecording();
-    };
+    source.connect(processor);
+    processor.connect(silentGain);
+    silentGain.connect(audioContext.destination);
 
-    recorder.start();
+    isRecordingRef.current = true;
     setIsRecording(true);
+
+    // Timer heartbeat: guarantees bounded latency even without a VAD pause
+    sendIntervalRef.current = window.setInterval(() => {
+      if (!isRecordingRef.current) return;
+      sendChunkIfAnyRef.current(MIN_CHUNK_SAMPLES);
+    }, CHUNK_SEND_INTERVAL_MS);
 
     maxDurationTimeoutRef.current = window.setTimeout(() => {
       showWarningToast("Límite de tiempo", "Tiempo máximo de grabación (60s) alcanzado.");
       stopRecording();
-    }, 60000);
+    }, MAX_RECORDING_MS);
 
-    logDev("[AI-STT:start] Recording started (continuous, send on stop), mime:", mimeType || "default");
-  }, [mediaStream, sendAudioChunk, stopRecording]);
+    logDev("[AI-STT:start] Streaming capture started, sampleRate:", AI_STT_SAMPLE_RATE);
+  }, [mediaStream, stopRecording]);
 
 
   useEffect(() => {
@@ -235,9 +368,13 @@ export const useAiSpeechToText = (
   }, [isAiStt, isRecording, stopRecording]);
 
 
+  // Cleanup on unmount uses the latest stopRecording without re-running on every
+  // render (stopRecording identity can change as its deps change).
+  const stopRecordingRef = useRef(stopRecording);
+  stopRecordingRef.current = stopRecording;
   useEffect(() => () => {
-    stopRecording();
-  }, [stopRecording]);
+    stopRecordingRef.current();
+  }, []);
 
   return {
     isAiStt, setAiStt, toggleAiStt,
