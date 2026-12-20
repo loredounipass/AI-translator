@@ -13,7 +13,7 @@ const STORAGE_KEY = "aiSttEnabled";
 // chunk. Chunks are transcribed by the SAME /api/completions ASR endpoint and
 // appended on screen through mergeSharedOverlap (text is never erased).
 const AI_STT_SAMPLE_RATE = 16000;
-const CHUNK_SEND_INTERVAL_MS = 2500;   // timer heartbeat: bounds worst-case latency
+const CHUNK_SEND_INTERVAL_MS = 2000;   // timer heartbeat: bounds worst-case latency
 const CHUNK_OVERLAP_SECONDS = 0.7;     // re-send tail so boundary words aren't lost
 const MIN_CHUNK_SAMPLES = 1600;        // ~0.1s: below this a chunk is noise, skip it
 const VOICE_RMS_THRESHOLD = 0.01;      // captured-sample RMS above this = voice active
