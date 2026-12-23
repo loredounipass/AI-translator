@@ -42,8 +42,7 @@ export const useAiSpeechToText = (
   onChunk: (text: string) => void,
   sourceLang: string,
   mediaStream: MediaStream | null,
-  onStopRequest?: () => void,
-  isVoiceActive?: boolean
+  onStopRequest?: () => void
 ) => {
   const [isAiStt, setIsAiStt] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY) === "true"; } catch { return false; }
@@ -58,11 +57,11 @@ export const useAiSpeechToText = (
   const { getKey } = useApiKey();
   const onStopRequestRef = useRef(onStopRequest);
   onStopRequestRef.current = onStopRequest;
-  // Mirror the STRONG VAD (analyzeAudioFrame) from useUnifiedAudio, which
-  // rejects wind/noise/respiration. Undefined => gate disabled (allow sending),
-  // so the hook stays backward-compatible when no VAD signal is provided.
-  const isVoiceActiveRef = useRef(isVoiceActive !== false);
-  isVoiceActiveRef.current = isVoiceActive !== false;
+  // TRACK WHETHER THE CURRENT CHUNK CONTAINS ACTUAL VOICE (vs wind/noise).
+  // Set true by handleVoiceActivity when RMS exceeds threshold; reset when a
+  // chunk is sent. This keeps wind-only chunks out of the ASR without depending
+  // on the external isVoiceActive state (which can lag behind chunk boundaries).
+  const hasVoiceInChunkRef = useRef(false);
   // SERIAL QUEUE: CHUNKS MUST LAND IN SPOKEN ORDER, NOT IN FETCH-RESOLUTION ORDER
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -220,7 +219,7 @@ export const useAiSpeechToText = (
     // GATE: drop chunks with no detected voice (wind/noise) so the ASR doesn't
     // hallucinate text out of silence. The rolling buffer is reset as well so
     // wind does not accumulate into the next chunk.
-    if (!isVoiceActiveRef.current) {
+    if (!hasVoiceInChunkRef.current) {
       segmentsRef.current = [];
       totalSamplesRef.current = 0;
       lastSentSampleRef.current = 0;
@@ -249,6 +248,7 @@ export const useAiSpeechToText = (
     const rms = computeRms(block);
     if (rms > VOICE_RMS_THRESHOLD) {
       voiceActiveRef.current = true;
+      hasVoiceInChunkRef.current = true;
       silentBlocksRef.current = 0;
     } else if (voiceActiveRef.current) {
       silentBlocksRef.current += 1;
