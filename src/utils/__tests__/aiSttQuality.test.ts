@@ -63,6 +63,43 @@ describe("AI STT quality: chunk assembly", () => {
 });
 
 // ---------------------------------------------------------------------------
+// REGRESSION: word-gluing at chunk boundaries (the ES<->EN "edge case").
+// mergeSharedOverlap used to accept a 1-character "overlap", so two adjacent
+// words that merely shared a boundary letter got glued without a space:
+//   "...me parece" + "excelente..."  ->  "...parecexcelente..."
+//   "hola" + "amigo"                 ->  "holamigo"
+// Only a WHOLE-WORD repetition (a real ASR repeat across chunks) may be
+// deduplicated; a coincidental single-letter match must join with a space.
+// ---------------------------------------------------------------------------
+describe("AI STT quality: no word-gluing at chunk boundaries", () => {
+  it("does not glue 'parece' + 'excelente' when a chunk boundary splits them", () => {
+    expect(
+      mergeSharedOverlap("Creo que este modelo me parece", "excelente asi que no vamos")
+    ).toBe("Creo que este modelo me parece excelente asi que no vamos");
+  });
+
+  it("does not glue words on a 1-character coincidence", () => {
+    expect(mergeSharedOverlap("hola", "amigo")).toBe("hola amigo");
+    expect(mergeSharedOverlap("una casa", "azul")).toBe("una casa azul");
+  });
+
+  it("still deduplicates a genuine whole-word repetition", () => {
+    expect(mergeSharedOverlap("me gusta el", "el pescado frito")).toBe(
+      "me gusta el pescado frito"
+    );
+  });
+
+  it("assembles a multi-chunk session without gluing any boundary", () => {
+    expect(
+      runAiSttSession([
+        "Creo que este modelo me parece",
+        "excelente asi que no vamos a adivinar",
+      ])
+    ).toBe("Creo que este modelo me parece excelente asi que no vamos a adivinar");
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe("AI STT quality: error classification (isFatalError)", () => {
   it("treats API key / auth errors as fatal", () => {
     expect(isFatalError("Invalid API key")).toBe(true);
