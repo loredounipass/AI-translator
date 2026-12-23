@@ -102,7 +102,9 @@ export const useTranslationTextFieldLogic = () => {
   const aiStt = useAiSpeechToText(
     React.useCallback((chunk: string) => onChunkRef.current(chunk), []),
     sl,
-    mediaStream
+    mediaStream,
+    undefined,
+    isVoiceActive
   );
   const aiSttRef = React.useRef(aiStt);
   aiSttRef.current = aiStt;

@@ -42,7 +42,8 @@ export const useAiSpeechToText = (
   onChunk: (text: string) => void,
   sourceLang: string,
   mediaStream: MediaStream | null,
-  onStopRequest?: () => void
+  onStopRequest?: () => void,
+  isVoiceActive?: boolean
 ) => {
   const [isAiStt, setIsAiStt] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY) === "true"; } catch { return false; }
@@ -57,6 +58,11 @@ export const useAiSpeechToText = (
   const { getKey } = useApiKey();
   const onStopRequestRef = useRef(onStopRequest);
   onStopRequestRef.current = onStopRequest;
+  // Mirror the STRONG VAD (analyzeAudioFrame) from useUnifiedAudio, which
+  // rejects wind/noise/respiration. Undefined => gate disabled (allow sending),
+  // so the hook stays backward-compatible when no VAD signal is provided.
+  const isVoiceActiveRef = useRef(isVoiceActive !== false);
+  isVoiceActiveRef.current = isVoiceActive !== false;
   // SERIAL QUEUE: CHUNKS MUST LAND IN SPOKEN ORDER, NOT IN FETCH-RESOLUTION ORDER
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -210,6 +216,16 @@ export const useAiSpeechToText = (
   const sendChunkIfAny = useCallback((minNewSamples: number) => {
     const newSamples = totalSamplesRef.current - lastSentSampleRef.current;
     if (newSamples < minNewSamples) return;
+
+    // GATE: drop chunks with no detected voice (wind/noise) so the ASR doesn't
+    // hallucinate text out of silence. The rolling buffer is reset as well so
+    // wind does not accumulate into the next chunk.
+    if (!isVoiceActiveRef.current) {
+      segmentsRef.current = [];
+      totalSamplesRef.current = 0;
+      lastSentSampleRef.current = 0;
+      return;
+    }
 
     const chunkStart = lastSentSampleRef.current;
     const samples = extractSamples(segmentsRef.current, chunkStart, totalSamplesRef.current);
